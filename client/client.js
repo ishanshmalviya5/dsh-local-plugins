@@ -66,11 +66,11 @@ function createStateStore() {
   const emit = () => {
     for (const l of listeners) l();
   };
-  async function refresh() {
+  async function refresh({ poll = false } = {}) {
     if (inflight) return;
     inflight = true;
     try {
-      snapshot = await call("state");
+      snapshot = await call("state", poll ? {} : { fresh: true });
       error = null;
     } catch (err) {
       error = err.message;
@@ -82,17 +82,33 @@ function createStateStore() {
   function schedule() {
     clearTimeout(timer);
     if (!listeners.size) return;
-    timer = setTimeout(refresh, snapshot?.op ? 1e3 : 15e3);
+    timer = setTimeout(tick, snapshot?.op ? 1e3 : 15e3);
   }
+  function tick() {
+    if (document.hidden && !snapshot?.op) {
+      schedule();
+      return;
+    }
+    refresh({ poll: true });
+  }
+  const onVisible = () => {
+    if (!document.hidden && listeners.size) refresh();
+  };
   return {
     get: () => ({ snapshot, error }),
     refresh,
     subscribe(l) {
       listeners.add(l);
-      if (listeners.size === 1) refresh();
+      if (listeners.size === 1) {
+        document.addEventListener("visibilitychange", onVisible);
+        refresh();
+      }
       return () => {
         listeners.delete(l);
-        if (!listeners.size) clearTimeout(timer);
+        if (!listeners.size) {
+          clearTimeout(timer);
+          document.removeEventListener("visibilitychange", onVisible);
+        }
       };
     }
   };
