@@ -84,3 +84,7 @@ An action that is not legal in the current state is refused with `409 INVALID_ST
 | `COMMAND_FAILED`, `COMMAND_TIMEOUT`, `INTERNAL_ERROR` | 500 | a command failed / timed out / unexpected |
 
 Messages follow one rule: say **what happened**, whether **the current deployment is safe**, and **what to do next**.
+
+### Git-state cache and out-of-band edits
+
+`state` serves the per-repo git facts (`uncommitted`, `changedVsOriginal`, `notApplied`, branch heads) from a 20 s cache (`LPM_GIT_CACHE_TTL_MS`, `0` disables). Every manager action invalidates it, and the Settings page, its Refresh button and the visibility-change refresh send `{ fresh: true }`; only the background poll uses the cache. Edits made outside the manager (an editor or agent writing into `~/.dsh/local-plugins/<name>`) are visible after at most 20 s, or immediately with `fresh: true`. A stat-based check (`.git` / HEAD / index mtime) was considered and rejected: it cannot see edits to tracked or untracked working-tree files without scanning the tree, so it would only look like a safety net. Tests that edit a repo directly must call `state({ fresh: true })`.

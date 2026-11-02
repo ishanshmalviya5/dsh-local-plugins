@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeWorld } from './helpers.js';
-import { loadRegistry } from '../lib/registry.js';
+import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { createGitInspector } from '../lib/gitstate.js';
 import { mapLimit } from '../lib/pool.js';
 
@@ -66,4 +66,21 @@ test('state() is cached between polls but never stale after an operation', async
   const after = await st();
   assert.equal(after.stats.uncommitted, 0, 'commit invalidated the cache');
   assert.equal(after.stats.changedVsOriginal, 2);
+});
+
+test('a slow update check never overwrites what an op recorded while it ran (abort race)', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await w.mgr.checkUpdates({ names: ['lpm-npm'] }, w.log);
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-npm'].update.available, false);
+  // checkUpdates loads its snapshot synchronously; the check itself then awaits. Play the part of
+  // `abort` landing in that window: it records available:true and clears pending.
+  const check = w.mgr.checkUpdates({ names: ['lpm-npm'] }, w.log);
+  const reg = loadRegistry(w.env.registryFile);
+  reg.plugins['lpm-npm'].update = { ...reg.plugins['lpm-npm'].update, available: true, target: 'upstream' };
+  saveRegistry(w.env.registryFile, reg);
+  await check; // it computed "up to date" from the pre-abort view
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-npm'].update.available, true, 'stale check result was discarded');
+  // and with nothing in between, the result is still stored
+  await w.mgr.checkUpdates({ names: ['lpm-npm'] }, w.log);
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-npm'].update.available, false, 'a quiet check still updates the badge');
 });

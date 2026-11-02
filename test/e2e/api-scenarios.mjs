@@ -61,7 +61,7 @@ async function opOk(action, body) {
   if (o.status !== 'ok') throw new Error(`${action} failed: ${o.error}\n${o.log.slice(-15).join('\n')}`);
   return o;
 }
-const state = () => call('state');
+const state = (fresh = true) => call('state', { fresh }); // fresh: tests edit repos outside the manager, so bypass the git-state cache
 const plugin = async (name) => (await state()).plugins.find((p) => p.name === name);
 async function restart() {
   await call('restart');
