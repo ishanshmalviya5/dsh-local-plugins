@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- Verified compatibility with the current npm `latest` dsh release, **0.2.2-rc.5**, and its Cordis **4.1.0** runtime. The isolated live suite passes all 17 scenarios.
+- Verified compatibility with the current npm `latest` dsh release, **0.2.2-rc.5**, and its Cordis **4.1.0** runtime. The isolated live suite passes all 18 scenarios.
 - **Deploy features.** A Work-on-it session is bound to its starting commit, and the next normal Apply captures an immutable feature record: exact patch, touched files, commit metadata, redacted full session context and a readable summary. One or many captured features can be selected in a modal and handed to a Creator-mode agent; the separate **Deploy exact commit…** path remains deterministic and unchanged.
 - Shared server/client action and API compatibility contract. Unknown versions are read-only, and optional Settings navigation and agent-session capabilities degrade explicitly instead of failing the whole client.
 - Operation history is restored from a compact JSONL log after restart, retaining status, action, commit/snapshot metadata and static recovery advice without persisting arbitrary request, result, error or log data.
