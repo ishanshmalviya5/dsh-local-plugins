@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { makeWorld } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { createGitInspector } from '../lib/gitstate.js';
-import { mapLimit } from '../lib/pool.js';
+import * as pool from '../lib/pool.js';
+
+const { mapLimit } = pool;
 
 let w;
 beforeEach(() => { w = makeWorld(); });
@@ -22,6 +24,118 @@ test('mapLimit keeps order and never exceeds the limit', async () => {
   assert.deepEqual(r, [50, 10, 40, 20, 30, 0]);
   assert.ok(peak <= 2 && peak >= 1);
   assert.deepEqual(await mapLimit([], 4, async (x) => x), []);
+});
+
+test('mapStaged prepares at the exact limit before committing serially in input order', async () => {
+  const items = ['alpha', 'beta', 'gamma', 'delta'];
+  const deferred = () => {
+    let resolve;
+    const promise = new Promise((res) => { resolve = res; });
+    return { promise, resolve };
+  };
+  const gates = new Map(items.map((item) => [item, deferred()]));
+  const startedAt = new Map(items.map((item) => [item, deferred()]));
+  const starts = [];
+  const prepared = [];
+  const commits = [];
+  let active = 0;
+  let peak = 0;
+  let commitActive = 0;
+  let commitPeak = 0;
+
+  const pending = pool.mapStaged(items, 2, async (item) => {
+    starts.push(item);
+    startedAt.get(item).resolve();
+    active++;
+    peak = Math.max(peak, active);
+    await gates.get(item).promise;
+    active--;
+    const result = `prepared:${item}`;
+    prepared.push(result);
+    return result;
+  }, async (result) => {
+    assert.equal(active, 0, 'commits must wait for every preparation');
+    commitActive++;
+    commitPeak = Math.max(commitPeak, commitActive);
+    commits.push(result);
+    await Promise.resolve();
+    commitActive--;
+    return `committed:${result.slice('prepared:'.length)}`;
+  });
+
+  await Promise.all([startedAt.get('alpha').promise, startedAt.get('beta').promise]);
+  assert.deepEqual(prepared, []);
+  assert.equal(peak, 2);
+  assert.deepEqual(starts, ['alpha', 'beta']);
+
+  gates.get('beta').resolve();
+  await startedAt.get('gamma').promise;
+  assert.deepEqual(starts, ['alpha', 'beta', 'gamma']);
+  assert.equal(peak, 2);
+  assert.deepEqual(commits, []);
+
+  gates.get('gamma').resolve();
+  await startedAt.get('delta').promise;
+  assert.deepEqual(starts, ['alpha', 'beta', 'gamma', 'delta']);
+  assert.equal(peak, 2);
+  assert.deepEqual(commits, []);
+
+  gates.get('delta').resolve();
+  gates.get('alpha').resolve();
+  assert.deepEqual(await pending, [
+    'committed:alpha',
+    'committed:beta',
+    'committed:gamma',
+    'committed:delta',
+  ]);
+  assert.equal(peak, 2);
+  assert.equal(commitPeak, 1);
+  assert.deepEqual(prepared, [
+    'prepared:beta',
+    'prepared:gamma',
+    'prepared:delta',
+    'prepared:alpha',
+  ]);
+  assert.deepEqual(commits, items.map((item) => `prepared:${item}`));
+});
+
+test('mapStaged rejects a preparation failure without committing anything', async () => {
+  const failure = new Error('prepare failed');
+  const commits = [];
+
+  await assert.rejects(
+    pool.mapStaged(['first', 'broken', 'last'], 2, async (item) => {
+      await Promise.resolve();
+      if (item === 'broken') throw failure;
+      return `prepared:${item}`;
+    }, async (result) => {
+      commits.push(result);
+      return result;
+    }),
+    (error) => error === failure,
+  );
+
+  assert.deepEqual(commits, []);
+});
+
+test('mapStaged preserves completed commits and rejects on commit failure', async () => {
+  const failure = new Error('commit failed');
+  const completed = [];
+  const attempted = [];
+
+  await assert.rejects(
+    pool.mapStaged(['alpha', 'beta', 'gamma'], 3, async (item) => `prepared:${item}`, async (result) => {
+      attempted.push(result);
+      if (result === 'prepared:beta') throw failure;
+      const committed = `committed:${result.slice('prepared:'.length)}`;
+      completed.push(committed);
+      return committed;
+    }),
+    (error) => error === failure,
+  );
+
+  assert.deepEqual(attempted, ['prepared:alpha', 'prepared:beta']);
+  assert.deepEqual(completed, ['committed:alpha']);
 });
 
 test('git inspector: cached within the TTL, refreshed after it, on demand and on invalidate; registry fields stay live', async () => {

@@ -34,6 +34,9 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
+| `recordWorkSession` | `{ name, sessionId, base? }` | Bind the newly-created dsh Work-on-it session to the current `local` commit. When the client supplies `base`, the server refuses a stale handoff. Only one Work-on-it capture may be pending per plugin; explicit `ref` deploys do not consume it. |
+| `features` | `{ name }` | Private captured Work-on-it feature metadata and artifact paths for one plugin. Raw patch/session content is never inlined into the response. |
+| `featureDraft` | `{ name, featureIds: string[] }` | `{ path, text }` — a Creator-mode prompt for replaying the selected immutable feature artifacts. Unknown or cross-plugin IDs are rejected. |
 | `op` | `{ id }` | the operation (`status`, `log`, `error`, `errorCode`, `needsTrust`, `request`, `durationMs`). |
 | `history` | — | `{ operations[] }` newest first (no logs inline; `op` returns one with its log) |
 | `diskUsage` | — | `{ plugins{ name: { repo, snapshots, snapshotCount, worktrees, backups, total } }, trash, total }` (measured on demand) |
@@ -49,9 +52,11 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `migrate` | `{ name, origin?: "auto"\|"npm"\|"git" }` | Track an installed plugin (captures hand edits). |
 | `add` | `{ input }` | npm: `name`, `name@1.2.3`, `name@tag`. Git: URL, `github:u/r`, `git@host:u/r`, each optionally `#tag`, `#branch` or `#commit` (pinned). |
 | `check` | `{ names? }` | Look for updates; read-only. |
+| `prepareSquash` | `{ name }` | Refresh and advance only `upstream` for the latest-release squash flow; `local` and the live deployment are untouched. |
+| `prepareFeatures` | `{ name }` | Refresh only `upstream` for an isolated feature replay. If `local` still lacks upstream, the normal Update-available state is preserved. |
 | `update` | `{ name, allowScripts?, alwaysAllow? }` | Merge the origin into `local` in a separate worktree. Result `merged`, `conflict` or `up-to-date`. |
 | `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. |
-| `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). |
+| `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
 | `restore` | `{ name }` | Reinstall the original (its exact original spec). Repeating it is a no-op. |
 | `commit` | `{ name, message? }` | Commit the working tree on `local`. |
 | `setDep` | `{ name, dep, range }` | `range: null` removes the override. |
@@ -88,3 +93,5 @@ Messages follow one rule: say **what happened**, whether **the current deploymen
 ### Git-state cache and out-of-band edits
 
 `state` serves the per-repo git facts (`uncommitted`, `changedVsOriginal`, `notApplied`, branch heads) from a 20 s cache (`LPM_GIT_CACHE_TTL_MS`, `0` disables). Every manager action invalidates it, and the Settings page, its Refresh button and the visibility-change refresh send `{ fresh: true }`; only the background poll uses the cache. Edits made outside the manager (an editor or agent writing into `~/.dsh/local-plugins/<name>`) are visible after at most 20 s, or immediately with `fresh: true`. A stat-based check (`.git` / HEAD / index mtime) was considered and rejected: it cannot see edits to tracked or untracked working-tree files without scanning the tree, so it would only look like a safety net. Tests that edit a repo directly must call `state({ fresh: true })`.
+
+Every `state` response, including a response carrying `registryError`, includes the `contract` metadata from `lib/contract.js`: API version, direct/background action names and detected server capabilities. The client treats an unknown version as read-only and degrades optional agent/navigation features instead of assuming they are available.

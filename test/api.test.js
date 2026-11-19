@@ -30,6 +30,75 @@ async function call(handler, action, body = {}, { method = 'POST', type = 'appli
   return { status, headers, json: JSON.parse(text) };
 }
 
+test('direct and background routes keep their response envelopes', async () => {
+  const directValue = { profile: [{ name: 'example', spec: '1.0.0' }], core: [] };
+  let started;
+  const fakeOps = {
+    start(kind, target, fn, metadata) {
+      started = { kind, target, fn, metadata };
+      return { id: 'op-contract' };
+    },
+  };
+  const handler = createHandler({
+    mgr: {
+      installed: () => directValue,
+      checkUpdates: () => ({ checked: 1 }),
+    },
+    ops: fakeOps,
+    env: w.env,
+    port: () => 1,
+    connection: okConn,
+    logger: { error() {}, warn() {} },
+  });
+
+  const direct = await call(handler, 'installed');
+  assert.deepEqual(direct.json, { ok: true, value: directValue });
+  assert.equal(direct.status, 200);
+
+  const background = await call(handler, 'check', { names: ['example'] });
+  assert.deepEqual(background.json, { ok: true, value: { opId: 'op-contract' } });
+  assert.equal(started.kind, 'check');
+  assert.equal(started.target, 'example');
+  assert.deepEqual(started.metadata, { action: 'check', body: { names: ['example'] } });
+  assert.equal(typeof started.fn, 'function');
+});
+
+test('feature capture, listing, and reconstruction are direct routes', async () => {
+  const calls = [];
+  const values = {
+    recordWorkSession: { name: 'example', sessionId: 'session-1', base: 'abc' },
+    features: { features: [{ id: 'feature-1', sessionId: 'session-1' }] },
+    featureDraft: { path: '/repo/example', text: 'reconstruct feature-1' },
+  };
+  const bodies = {
+    recordWorkSession: { name: 'example', sessionId: 'session-1' },
+    features: { name: 'example' },
+    featureDraft: { name: 'example', featureIds: ['feature-1'] },
+  };
+  const mgr = Object.fromEntries(Object.keys(values).map((action) => [
+    action,
+    (body) => {
+      calls.push([action, body]);
+      return values[action];
+    },
+  ]));
+  const handler = createHandler({
+    mgr,
+    ops,
+    env: w.env,
+    port: () => 1,
+    connection: okConn,
+    logger: { error() {}, warn() {} },
+  });
+
+  for (const action of Object.keys(values)) {
+    const result = await call(handler, action, bodies[action]);
+    assert.equal(result.status, 200, action);
+    assert.deepEqual(result.json, { ok: true, value: values[action] }, action);
+  }
+  assert.deepEqual(calls, Object.keys(values).map((action) => [action, bodies[action]]));
+});
+
 test('every error has the same shape: { ok:false, error:{ code, message, details } }', async () => {
   const h = handlerWith();
   const cases = [
@@ -78,10 +147,18 @@ test('state carries the API version; a malformed registry is reported through it
   const ok = await call(h, 'state');
   assert.equal(ok.json.ok, true);
   assert.equal(ok.json.value.apiVersion, API_VERSION);
+  assert.equal(ok.json.value.contract.apiVersion, API_VERSION);
+  assert.deepEqual(ok.json.value.contract.actions.direct.sort(), [
+    'agentDraft', 'cleanupPreview', 'commits', 'diskUsage', 'dismissNotice',
+    'featureDraft', 'features', 'history', 'installed', 'op', 'recordWorkSession',
+    'restart', 'setSettings', 'state',
+  ].sort());
   mkdirSync(w.env.root, { recursive: true });
   writeFileSync(w.env.registryFile, '{ broken');
   const broken = await call(h, 'state');
   assert.equal(broken.json.value.registryError.code, 'REGISTRY_CORRUPT');
+  assert.equal(broken.json.value.apiVersion, API_VERSION);
+  assert.equal(broken.json.value.contract.apiVersion, API_VERSION);
 });
 
 test('mutations are single-flight: a second one is refused with BUSY and a hint, nothing half-starts', async () => {

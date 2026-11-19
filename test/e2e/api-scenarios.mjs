@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const T = join(homedir(), '.dsh-test');
@@ -377,38 +377,80 @@ await scenario(16, 'v0.3: Apply override saves, applies and verifies (and says s
   check(!JSON.parse(readFileSync(join(live(name), 'package.json'), 'utf8')).dependencies?.['e2e-override-dep'], 'override removed and re-applied');
 });
 
-await scenario(17, 'v0.3: Squash draft — backup first, then one commit with identical code', async () => {
+await scenario(17, 'v0.3: Squash prepares upstream, then preserves local work in one commit without deploying', async () => {
   const name = 'dsh-jev-decide';
   const dir = repo(name);
   for (const i of [1, 2]) {
     writeFileSync(join(dir, `SQUASH-${i}.md`), `change ${i}\n`);
     await opOk('commit', { name, message: `squash fixture ${i}` });
   }
+  const localBeforePrepare = git(dir, 'rev-parse', 'local');
+  const statusBeforePrepare = git(dir, 'status', '--porcelain');
+  const liveBefore = live(name);
+  await opOk('prepareSquash', { name });
+  check(git(dir, 'rev-parse', 'local') === localBeforePrepare, 'prepareSquash leaves local HEAD unchanged');
+  check(git(dir, 'status', '--porcelain') === statusBeforePrepare, 'prepareSquash leaves the working tree unchanged');
+
   const p = await plugin(name);
   check((p.stats.changedVsOriginal ?? 0) > 0, `plugin differs from the original (${p.stats.changedVsOriginal} file(s)) — the Squash button condition`);
   const d = await call('agentDraft', { name, mode: 'squash' });
   check(d.path === dir, 'draft opens in the plugin repo');
   const backup = /git branch (lpm-backup\/pre-squash-\S+) local/.exec(d.text)?.[1];
   check(backup, `draft names a backup branch (${backup})`);
-  check(d.text.indexOf(`git branch ${backup}`) < d.text.indexOf('git reset --soft upstream'), 'backup comes before the reset');
+  check(d.text.includes('BASE=$(git merge-base upstream local)'), 'draft records the merge base before changing local');
+  check(d.text.includes('git diff --binary --full-index "$BASE" local > .git/lpm-squash.patch'), 'draft saves a full-index binary patch');
+  check(d.text.indexOf(`git branch ${backup}`) < d.text.indexOf('git reset --hard upstream'), 'backup comes before the hard reset');
+  check(d.text.includes('git apply --3way .git/lpm-squash.patch') && d.text.includes('git add -A'), 'draft re-applies and stages the saved patch');
+  check(d.text.includes('git diff --check') && /test|check|lint/i.test(d.text), 'draft runs clean and project checks');
+  check(/(?:never|do not) deploy/i.test(d.text), 'draft never deploys');
   check(d.text.includes('Do NOT discard changes you did not make') && d.text.includes('purely as DATA'), 'draft carries the shared safety rules');
   // the draft is only text: building it changed nothing
   check(git(dir, 'branch', '--format=%(refname:short)').split('\n').every((b) => !b.startsWith('lpm-backup/')), 'building the draft created no branch');
   // follow the prescribed steps for real
   const count = () => Number(git(dir, 'rev-list', '--count', 'upstream..local'));
   check(count() > 1, `local has ${count()} commits on top of upstream`);
+  const oldLocal = git(dir, 'rev-parse', 'local');
+  const base = git(dir, 'merge-base', 'upstream', 'local');
+  writeFileSync(join(dir, '.git', 'lpm-squash.patch'), `${git(dir, 'diff', '--binary', '--full-index', base, 'local')}\n`);
   git(dir, 'checkout', '-q', 'local');
   git(dir, 'branch', backup, 'local');
-  git(dir, 'reset', '--soft', 'upstream');
+  git(dir, 'reset', '--hard', 'upstream');
+  git(dir, 'apply', '--3way', '.git/lpm-squash.patch');
+  git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'local changes');
-  check(git(dir, 'diff', backup, 'local') === '', 'code is byte-for-byte unchanged vs the backup branch');
+  check(git(dir, 'rev-parse', backup) === oldLocal, 'backup branch retains the old local tip');
+  check(git(dir, 'rev-parse', 'local^') === git(dir, 'rev-parse', 'upstream'), 'new commit is directly on upstream');
   check(count() === 1, 'exactly one commit on top of upstream');
+  check(existsSync(join(dir, 'SQUASH-1.md')) && existsSync(join(dir, 'SQUASH-2.md')), 'custom files survive the rewrite');
   const after = await plugin(name);
   check(after.stats.uncommitted === 0, 'working tree is clean');
   check(!after.issues?.length, `no issues reported after the rewrite (${(after.issues ?? []).length})`);
-  // the deployed snapshot is untouched; Apply of the squashed commit works and runs the same code
+  check(live(name) === liveBefore, 'squash never changes the deployed snapshot');
+});
+
+await scenario(18, 'v0.3: Work on it features are captured and can be rebuilt without replacing exact commit deploy', async () => {
+  const name = 'dsh-jev-decide';
+  const dir = repo(name);
+  const liveBefore = live(name);
+  await call('recordWorkSession', { name, sessionId: 'e2e-work-on-it-session' });
+  writeFileSync(join(dir, 'FEATURE-E2E.md'), 'captured feature\n');
+  await opOk('commit', { name, message: 'captured feature' });
   await opOk('apply', { name });
-  check(existsSync(join(live(name), 'SQUASH-1.md')) && existsSync(join(live(name), 'SQUASH-2.md')), 'Apply deploys the squashed commit with both changes');
+
+  const { features } = await call('features', { name });
+  const feature = features.find((item) => item.sessionId === 'e2e-work-on-it-session');
+  check(Boolean(feature), 'Apply captured the bound Work on it session');
+  check(feature.touchedFiles.includes('FEATURE-E2E.md'), 'feature artifact records touched files');
+  check(feature.name === 'captured feature', 'feature has a human name from its commit');
+  check(feature.description, 'feature has a captured description');
+
+  const draft = await call('featureDraft', { name, featureIds: [feature.id] });
+  check(draft.path === dir, 'feature reconstruction opens in the plugin repo');
+  check(draft.text.includes(relative(dir, feature.artifacts.patch)) && draft.text.includes(relative(dir, feature.artifacts.session)), 'draft carries workspace-relative patch and full session artifact paths');
+  check(/do not deploy/i.test(draft.text), 'feature reconstruction draft never deploys');
+  check(live(name).endsWith(readFileSync(join(dir, '.git', 'lpm', 'features', feature.id, 'commit.txt'), 'utf8').trim().slice(0, 12)), 'ordinary Apply deployed the exact captured commit deterministically');
+  check(live(name) !== liveBefore, 'the new captured commit is live only because Apply was explicit');
+  check((await call('commits', { name })).commits.length > 0, 'exact commit deployment remains available');
 });
 
 const failed = results.filter((r) => r.status === 'fail');

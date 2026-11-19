@@ -28,8 +28,8 @@ Measured with `npm run bench` (`test/bench.mjs`) on an Apple M5, macOS, Node 26.
 ## Design notes
 * Git is only asked what is needed: one `inspectGit` per plugin per poll (`status`, `diff --name-only`, `ls-files`, `rev-list --count`). No fetch, no clone, no history walk.
 * A snapshot is a git worktree: creating one checks out the tree once; no copy of history. Rollback to a kept snapshot is a link swap.
-* The update check fetches only when you ask (and 5 s after start, in the background, outside the operation queue).
-* Operation logs keep the newest 4000 lines in memory per operation; child output is capped at 8 MB per stream (newest kept); `operations.jsonl` rotates at 2 MB.
+* The update check fetches only when you ask (and 5 s after start, in the background, outside the operation queue). Reapply-all checks independent origins with bounded concurrency, waits for every check, then applies merges and live-link changes serially.
+* Operation logs keep the newest 4000 lines in memory per operation; child output is capped at 8 MB per stream (newest kept); `operations.jsonl` persists the latest 20 operations across restart and rotates at 2 MB.
 * Disk usage is measured on demand (`du -sk`, symlinks not followed), never on every poll.
 
 ## Not measured

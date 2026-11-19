@@ -115,3 +115,95 @@ test('ops: logs are redacted, durations recorded, and a JSONL line is written pe
   rmSync(dir, { recursive: true, force: true });
   void existsSync; void writeFileSync;
 });
+
+test('ops: completed history is persisted, redacted, and restored newest first', async () => {
+  const dir = tmp(); const logFile = join(dir, 'logs', 'operations.jsonl');
+  const request = { action: 'apply', body: { password: 'request-hunter22' } };
+  const ops = createOps({ logFile });
+  const first = ops.start('apply', 'p1', async (log) => {
+    log('using token=abcdef123456 for alice@example.test in /Users/example/project');
+    return { deployedSha: 'sha-one', detail: 'https://u:result-secret@example.test/x for alice@example.test' };
+  }, request);
+  await first.promise;
+  const second = ops.start('update', 'p2', async () => {
+    throw Object.assign(new Error('failed with password=error-hunter22'), { code: 'UPDATE_FAILED' });
+  }, { action: 'update', body: { note: 'Bearer bearer-secret' } });
+  await second.promise;
+  const third = ops.start('apply', 'p3', async () => ({ sha: 'sha-three' }));
+  await third.promise;
+
+  const persistedLines = readFileSync(logFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(persistedLines.length, 3, 'every completed operation remains valid JSONL');
+  assert.ok(!JSON.stringify(persistedLines).includes('request-hunter22'));
+  assert.ok(!JSON.stringify(persistedLines).includes('result-secret'));
+  assert.ok(!JSON.stringify(persistedLines).includes('alice@example.test'));
+  assert.ok(!JSON.stringify(persistedLines).includes('/Users/example/project'));
+  assert.ok(!JSON.stringify(persistedLines).includes('error-hunter22'));
+  assert.ok(!JSON.stringify(persistedLines).includes('bearer-secret'));
+
+  const restored = createOps({ logFile });
+  assert.deepEqual(restored.history().map((op) => op.id), [third.id, second.id, first.id]);
+  const restoredFirst = restored.get(first.id);
+  assert.deepEqual(restoredFirst.log, []);
+  assert.equal(restoredFirst.request, null);
+  assert.deepEqual(restoredFirst.result, { deployedSha: 'sha-one' });
+  assert.equal(restoredFirst.error, null);
+  const restoredSecond = restored.get(second.id);
+  assert.equal(restoredSecond.request, null);
+  assert.equal(restoredSecond.error, null);
+  assert.equal(restoredSecond.errorCode, 'UPDATE_FAILED');
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('ops: restored history is bounded to 20 and new operation IDs stay unique', async () => {
+  const dir = tmp(); const logFile = join(dir, 'operations.jsonl');
+  const ops = createOps({ logFile });
+  const ids = [];
+  for (let i = 0; i < 25; i++) {
+    const op = ops.start('apply', `p${i}`, async () => i);
+    ids.push(op.id);
+    await op.promise;
+  }
+
+  const restored = createOps({ logFile });
+  assert.deepEqual(restored.history().map((op) => op.id), ids.slice(-20).reverse());
+  const next = restored.start('update', 'next', async () => 'done');
+  assert.ok(!ids.includes(next.id), `new id ${next.id} must not collide with persisted history`);
+  await next.promise;
+  assert.equal(restored.history().length, 20);
+  assert.equal(restored.history()[0].id, next.id);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('ops: malformed and trailing JSONL lines do not prevent valid older history loading', async () => {
+  const dir = tmp(); const logFile = join(dir, 'operations.jsonl');
+  const ops = createOps({ logFile });
+  const first = ops.start('apply', 'p1', async () => 'one');
+  await first.promise;
+  const second = ops.start('update', 'p2', async () => 'two');
+  await second.promise;
+  const validLines = readFileSync(logFile, 'utf8').trimEnd();
+  writeFileSync(logFile, `${validLines}\nthis is not json\n{"id":999,"status":`);
+
+  let restored;
+  assert.doesNotThrow(() => { restored = createOps({ logFile }); });
+  assert.deepEqual(restored.history().map((op) => op.id), [second.id, first.id]);
+  assert.equal(restored.get(first.id).result, null);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('ops: failed add inputs are not persisted as operation targets', async () => {
+  const dir = tmp(); const logFile = join(dir, 'operations.jsonl');
+  const privateInput = 'file:///Users/private-customer/repo?email=person@example.test';
+  const ops = createOps({ logFile });
+  const op = ops.start('add', privateInput, async () => 'ignored', {
+    action: 'add',
+    body: { input: privateInput },
+  });
+  await op.promise;
+
+  const serialized = readFileSync(logFile, 'utf8');
+  assert.doesNotMatch(serialized, /private-customer|person@example\.test/);
+  const restored = createOps({ logFile });
+  assert.equal(restored.get(op.id).target, null);
+});

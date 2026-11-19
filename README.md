@@ -12,10 +12,11 @@
 |---|---|---|
 | **Fix or tweak a plugin and keep the fix** | **+ Add → Migrate**, edit, **Commit**, **Apply** | Your change runs in dsh and survives updates and reinstalls |
 | **Take the author's new release without losing your tweaks** | **Update** | The new version *plus* your changes; if both touched the same lines you are asked, and nothing breaks meanwhile |
-| **Go back** when a change misbehaves | **Deploy older commit…** | The earlier version, instantly |
+| **Go back** deterministically when a change misbehaves | **Deploy exact commit…** | The exact Git commit you select, with no fuzzy feature replay |
+| **Rebuild one or several features you developed with an agent** | **Deploy features…** → select features → **Open in Creator mode** | A new agent gets the exact patches and saved session context, then prepares a commit for you to inspect and Apply |
 | **Customize a built-in dsh feature** (for example a model provider) | the same steps, on a built-in plugin | Your version runs; **Unlink** gives the original back |
 | **Let an AI agent change a plugin safely** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; it can't switch anything on — only you can |
-| **Keep your history tidy so updates stay easy** | **Squash my changes** | An agent collapses all your commits into one on top of the original release; a backup branch is made first and it checks the code is unchanged |
+| **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
 | **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
 | **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Your customizations are switched back on |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
@@ -116,7 +117,7 @@ How this is guaranteed: [Security](docs/security.md) · [Recovery](docs/recovery
 | Linux, Node 22 / 24 | 🟡 Same CI results, but outside the supported range (needs Node 26 or newer) |
 | Windows | ❌ Not supported — it says so and doesn't start |
 
-Built and tested against **dsh 0.2.0-rc.2**. Upgrading from version 0.1 needs nothing from you: your plugins stay exactly as they are (details in the [CHANGELOG](CHANGELOG.md)).
+Built and tested against **dsh 0.2.2-rc.5 / Cordis 4.1.0**. Upgrading from version 0.1 needs nothing from you: your plugins stay exactly as they are (details in the [CHANGELOG](CHANGELOG.md)).
 
 ## Good to know
 

@@ -21,6 +21,9 @@ You can answer **Allow this time** or **Always allow for this plugin**. "Always 
 * **The registry file** (`$DSH_HOME/local-plugins/registry.json`) is treated as untrusted input. On every load each entry is validated; core
   package paths must be exactly `<node_modules>/<name>` where dsh resolves the package, backups must live under `.backup`, worktrees under `.work`,
   and plugin names must be valid npm names. Entries that fail are **quarantined** (kept, never acted on).
+* **Captured feature artifacts** live inside the plugin repo's `.git/lpm/features/`, not in the distributable package or registry. Directories are
+  `0700` and files are `0600`; raw patches remain private and exact, session events are recursively redacted, and raw patch/session bodies are never
+  returned by list/state API responses.
 * **Package archives** are checked before extraction (no absolute or `..` entries) and after (no symlinks pointing outside, no devices/fifos).
 * **Inputs** — package names, versions/ranges, git locations and refs — are validated; nothing starting with `-` can reach `git` or `npm` as an
   option, `--` separates positional arguments, no shell is ever used (arguments are passed as arrays), and git's `ext::` transport is not accepted.
