@@ -254,3 +254,37 @@ test('load check: ESM, CommonJS, shebang files and duplicate declarations are ju
   await assert.rejects(checkSnapshotLoads(dir), (e) => /3 file\(s\) do not parse/.test(e.message) && /dup\.js: SyntaxError/.test(e.message) && /broken\.cjs/.test(e.message) && /unclosed\.mjs/.test(e.message));
   rm(dir, { recursive: true, force: true });
 });
+
+test('a network outage is a soft "offline" notice, not a red error, and keeps the last good result', async () => {
+  const origin = makeGitOrigin(w.base, 'lpm-off');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  await w.mgr.checkUpdates({ names: ['lpm-off'] }, w.log);
+  const good = { ...reg().plugins['lpm-off'].update };
+  assert.equal(good.error, null);
+  assert.ok(!good.offline);
+
+  // A host that cannot resolve is what a DNS outage looks like to git.
+  const { g } = await import('./helpers.js');
+  g(w.env.repoDir('lpm-off'), 'remote', 'set-url', 'origin', 'https://lpm-off.invalid/lpm-off.git');
+  const r = await w.mgr.checkUpdates({ names: ['lpm-off'] }, w.log);
+
+  const u = reg().plugins['lpm-off'].update;
+  assert.equal(r.offline, true, 'checkUpdates reports the outage so startup can retry');
+  assert.equal(u.error, null, 'offline must not be recorded as a hard error');
+  assert.match(u.offline, /no network right now/);
+  assert.match(u.offline, /Could not resolve host/);
+  assert.match(u.offline, /Nothing was changed/);
+  assert.equal(u.target, good.target, 'the last good target survives the outage');
+  assert.equal(u.available, good.available);
+});
+
+test('a deleted origin is still a hard error (it is not a network problem)', async () => {
+  const origin = makeGitOrigin(w.base, 'lpm-vanished');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  rmSync(origin.bare, { recursive: true, force: true });
+  const r = await w.mgr.checkUpdates({ names: ['lpm-vanished'] }, w.log);
+  const u = reg().plugins['lpm-vanished'].update;
+  assert.equal(r.offline, false);
+  assert.match(u.error, /cannot reach the origin/);
+  assert.equal(u.offline, null);
+});

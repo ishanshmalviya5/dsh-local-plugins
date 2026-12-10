@@ -774,6 +774,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       " \xB7 ",
       p.applied ? (0, import_react2.createElement)("span", { "data-testid": "lp-running" }, `running ${short(p.deployedSha)}${stats.notApplied ? ` \xB7 ${stats.notApplied} newer commit(s) not applied` : ""}`) : (0, import_react2.createElement)("span", null, `local ${short(stats.head)}`),
       p.update?.error ? (0, import_react2.createElement)("div", { style: { color: "var(--dsw-alias-state-error-primary,#dc2626)" } }, `update check failed: ${p.update.error}`) : null,
+      p.update?.offline ? (0, import_react2.createElement)("div", { style: c.muted, "data-testid": `lp-offline-${p.name}` }, "no network \u2014 update check will retry") : null,
       p.lastError ? (0, import_react2.createElement)("div", { style: { color: "var(--dsw-alias-state-error-primary,#dc2626)" } }, `last error: ${p.lastError}`) : null
     ),
     p.pending && (0, import_react2.createElement)(

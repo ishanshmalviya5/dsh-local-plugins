@@ -277,6 +277,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
         ? h('span', { 'data-testid': 'lp-running' }, `running ${short(p.deployedSha)}${stats.notApplied ? ` · ${stats.notApplied} newer commit(s) not applied` : ''}`)
         : h('span', null, `local ${short(stats.head)}`),
       p.update?.error ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary,#dc2626)' } }, `update check failed: ${p.update.error}`) : null,
+      p.update?.offline ? h('div', { style: c.muted, 'data-testid': `lp-offline-${p.name}` }, 'no network — update check will retry') : null,
       p.lastError ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary,#dc2626)' } }, `last error: ${p.lastError}`) : null),
 
     p.pending && h('div', { style: c.banner('error'), 'data-testid': 'lp-conflict' },
