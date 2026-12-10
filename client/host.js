@@ -111,9 +111,21 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     } catch {
       return 'unavailable';
     }
-    const input = conversation.input.for(sessions.scope(sessionId));
-    if (typeof input?.setDraft !== 'function') return 'unavailable';
-    input.setDraft(draft.text);
+    // `sessions.scope(id)` only answers for a scope dsh has materialized, and a session
+    // created a moment ago has none yet: it returned undefined and `conversation.input.for`
+    // then threw "Cannot read properties of undefined (reading 'Symbol(dsh.client.scope)')".
+    // retainAgentScope materializes it; it is released once the draft is set, which is
+    // enough because the open session keeps its own scope alive from then on.
+    const reference = typeof sessions.retainAgentScope === 'function' ? sessions.retainAgentScope(sessionId) : null;
+    try {
+      const scope = reference?.ctx ?? sessions.scope(sessionId);
+      if (scope === undefined) return 'unavailable';
+      const input = conversation.input.for(scope);
+      if (typeof input?.setDraft !== 'function') return 'unavailable';
+      input.setDraft(draft.text);
+    } finally {
+      try { reference?.release?.(); } catch { /* already released */ }
+    }
     if (navigate) uiWorkspace.openSession(sessionId);
     return sessionId;
   }

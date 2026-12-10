@@ -149,9 +149,19 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
     } catch {
       return "unavailable";
     }
-    const input = conversation.input.for(sessions.scope(sessionId));
-    if (typeof input?.setDraft !== "function") return "unavailable";
-    input.setDraft(draft.text);
+    const reference = typeof sessions.retainAgentScope === "function" ? sessions.retainAgentScope(sessionId) : null;
+    try {
+      const scope = reference?.ctx ?? sessions.scope(sessionId);
+      if (scope === void 0) return "unavailable";
+      const input = conversation.input.for(scope);
+      if (typeof input?.setDraft !== "function") return "unavailable";
+      input.setDraft(draft.text);
+    } finally {
+      try {
+        reference?.release?.();
+      } catch {
+      }
+    }
     if (navigate) uiWorkspace.openSession(sessionId);
     return sessionId;
   }

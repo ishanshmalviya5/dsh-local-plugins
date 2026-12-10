@@ -62,3 +62,57 @@ test('Cordis client entrypoint registers settings and sidebar slots', () => {
   assert.equal(sidebarInjection.ctx, ctx);
   assert.equal(settingsInjection.store, sidebarInjection.store);
 });
+
+test('openAgent materializes a fresh session scope instead of crashing on it', async () => {
+  const { default: createHostAdapter } = await import('../client/host.js');
+  const draftText = 'squash my changes';
+  const made = { rev: 0 };
+  const setDraft = [];
+  const opened = [];
+
+  // A just-created session has no scope yet (dsh materializes one only on retain), so
+  // `scope(id)` answers undefined until retainAgentScope is called — the real behaviour.
+  const scopes = new Map();
+  const sessions = {
+    async create() { return 'session-new'; },
+    scope(id) { return scopes.get(id)?.ctx; },
+    retainAgentScope(id) {
+      const record = { ctx: { sessionId: id }, released: false };
+      scopes.set(id, record);
+      made.rev++;
+      return { ctx: record.ctx, release() { record.released = true; made.rev--; } };
+    },
+  };
+  const services = {
+    workspaces: { async create() { return { workspaceId: 'ws-1' }; } },
+    sessions,
+    uiWorkspace: { openSession: (id) => opened.push(id) },
+    conversation: { input: { for: (scope) => {
+      if (scope === undefined) throw new TypeError("Cannot read properties of undefined (reading 'Symbol(dsh.client.scope)')");
+      return { setDraft: (text) => setDraft.push([scope.sessionId, text]) };
+    } } },
+    'remote.agentPresets': { async select() { return { ok: true }; } },
+  };
+  const host = createHostAdapter({ ctx: { get: (name) => services[name], remote: {} }, document: {} });
+
+  assert.equal(host.capabilities.agentSessions, true);
+  const id = await host.openAgent({ path: 'repo', text: draftText });
+  assert.equal(id, 'session-new');
+  assert.deepEqual(setDraft, [['session-new', draftText]], 'the draft lands in the new session');
+  assert.deepEqual(opened, ['session-new'], 'and the session is shown');
+  assert.equal(made.rev, 0, 'the temporary retain is released, not leaked');
+});
+
+test('openAgent reports unavailable when no scope can be resolved, and never throws', async () => {
+  const { default: createHostAdapter } = await import('../client/host.js');
+  const services = {
+    workspaces: { async create() { return { workspaceId: 'ws-1' }; } },
+    // create() works but no scope ever materializes and retainAgentScope is absent
+    sessions: { async create() { return 'session-x'; }, scope() { return undefined; } },
+    uiWorkspace: { openSession() {} },
+    conversation: { input: { for() { throw new TypeError('should not be reached'); } } },
+    'remote.agentPresets': { async select() { return { ok: true }; } },
+  };
+  const host = createHostAdapter({ ctx: { get: (name) => services[name], remote: {} }, document: {} });
+  assert.equal(await host.openAgent({ path: 'repo', text: 't' }), 'unavailable');
+});
