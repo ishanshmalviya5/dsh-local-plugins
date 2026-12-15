@@ -5,6 +5,12 @@ function service(ctx, name) {
   try { return ctx?.get?.(name) ?? null; } catch { return null; }
 }
 
+// A menu entry's text without the keyboard-shortcut hint dsh 0.3 renders inside it
+// ("Settings⌥⌘," for Settings): trailing modifier glyphs, separators and spaces drop.
+function menuLabel(element) {
+  return (element?.textContent ?? '').trim().replace(/[\s⌘⌥⌃⇧⏎↩,+]+$/u, '');
+}
+
 function allButtons(document) {
   try { return [...(document?.querySelectorAll?.('button') ?? [])]; } catch { return []; }
 }
@@ -88,7 +94,7 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
         let item = null;
         for (let tries = 0; tries < Math.max(1, navigationAttempts); tries++) {
           const items = document?.querySelectorAll?.('[role="menuitem"]') ?? [];
-          item = [...items].find((element) => /^(settings|设置)$/i.test(element.textContent?.trim() ?? ''));
+          item = [...items].find((element) => /^(settings|设置)$/i.test(menuLabel(element)));
           if (item) break;
           await pause();
         }

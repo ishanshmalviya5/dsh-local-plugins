@@ -42,6 +42,9 @@ function service(ctx, name2) {
     return null;
   }
 }
+function menuLabel(element) {
+  return (element?.textContent ?? "").trim().replace(/[\s⌘⌥⌃⇧⏎↩,+]+$/u, "");
+}
 function allButtons(document2) {
   try {
     return [...document2?.querySelectorAll?.("button") ?? []];
@@ -126,7 +129,7 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
         let item = null;
         for (let tries = 0; tries < Math.max(1, navigationAttempts); tries++) {
           const items = document2?.querySelectorAll?.('[role="menuitem"]') ?? [];
-          item = [...items].find((element) => /^(settings|设置)$/i.test(element.textContent?.trim() ?? ""));
+          item = [...items].find((element) => /^(settings|设置)$/i.test(menuLabel(element)));
           if (item) break;
           await pause();
         }

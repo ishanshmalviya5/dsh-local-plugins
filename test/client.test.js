@@ -116,3 +116,36 @@ test('openAgent reports unavailable when no scope can be resolved, and never thr
   const host = createHostAdapter({ ctx: { get: (name) => services[name], remote: {} }, document: {} });
   assert.equal(await host.openAgent({ path: 'repo', text: 't' }), 'unavailable');
 });
+
+/** Minimal DOM for the legacy Settings navigation: an Account menu, its menu items, then the settings sections. */
+function fakeShell(settingsItemText) {
+  const state = { menuOpen: false, settingsOpen: false, sectionClicked: false };
+  const button = (label, text, onClick) => ({ textContent: text, getAttribute: (n) => (n === 'aria-label' ? label : n === 'aria-expanded' ? String(state.menuOpen) : null), click: onClick });
+  const account = button('Account menu', 'More', () => { state.menuOpen = true; });
+  const section = button(null, 'Local Plugins', () => { state.sectionClicked = true; });
+  const item = (text, onClick) => ({ textContent: text, click: onClick });
+  const settings = item(settingsItemText, () => { state.settingsOpen = true; });
+  const document = {
+    querySelector: () => null,
+    querySelectorAll(selector) {
+      if (selector === 'button') return [account, ...(state.settingsOpen ? [section] : [])];
+      if (selector === '[role="menuitem"]') return state.menuOpen ? [settings, item('Feedback'), item('Sign in')] : [];
+      return [];
+    },
+  };
+  return { document, state };
+}
+
+test('openSettings finds the Settings menu item with or without the shortcut hint dsh 0.3 renders inside it', async () => {
+  const { default: createHostAdapter } = await import('../client/host.js');
+  for (const text of ['Settings', 'Settings⌥⌘,', ' Settings ⌘, ', '设置']) {
+    const { document, state } = fakeShell(text);
+    const host = createHostAdapter({ ctx: { get: () => undefined, remote: {} }, document, navigationAttempts: 3, navigationDelayMs: 1 });
+    assert.equal(await host.openSettings(), 'legacy', `menu item text ${JSON.stringify(text)}`);
+    assert.ok(state.settingsOpen && state.sectionClicked, 'Settings opened and the Local Plugins section was picked');
+  }
+  // an unrelated entry that merely starts with the word is not Settings
+  const { document } = fakeShell('Settings sync');
+  const host = createHostAdapter({ ctx: { get: () => undefined, remote: {} }, document, navigationAttempts: 2, navigationDelayMs: 1 });
+  assert.equal(await host.openSettings(), 'unavailable');
+});
