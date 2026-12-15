@@ -16,13 +16,13 @@ const okConn = { requestRejection: () => undefined };
 const handlerWith = (connection = okConn) => createHandler({ mgr: w.mgr, ops, env: w.env, port: () => 1, connection, logger: { error() {}, warn() {} } });
 
 /** Drive the handler with mock request/response objects (no sockets needed). */
-async function call(handler, action, body = {}, { method = 'POST', type = 'application/json', raw } = {}) {
+async function call(handler, action, body = {}, { method = 'POST', type = 'application/json', raw, peer } = {}) {
   const req = new EventEmitter();
   req.method = method; req.url = `${API}/${action}`; req.headers = type ? { 'content-type': type } : {};
   req.destroy = () => {};
   let status; let headers; let text = '';
   const res = { writeHead(s, h) { status = s; headers = h; }, end(t) { text = t; } };
-  const done = handler(req, res);
+  const done = handler(req, res, peer);
   const payload = raw ?? JSON.stringify(body);
   if (typeof payload === 'string') req.emit('data', Buffer.from(payload)); else for (const chunk of payload) req.emit('data', chunk);
   req.emit('end');
@@ -133,6 +133,16 @@ test('authentication: refused without dsh auth, and the API fails closed when th
   }
   // an unauthenticated call must not have started anything
   assert.equal(ops.busy(), false);
+});
+
+test('authentication on dsh 0.3+: the host admits the caller and passes the peer; no peer still fails closed', async () => {
+  const served = await call(handlerWith(null), 'state', {}, { peer: { id: 'browser' } });
+  assert.equal(served.status, 200, 'an admitted peer is served without connection.requestRejection');
+  const refused = await call(handlerWith(null), 'state');
+  assert.equal(refused.status, 503, 'no peer and no check -> nothing is served');
+  // a legacy check, when present, still decides
+  const denied = await call(handlerWith({ requestRejection: () => 401 }), 'state', {}, { peer: { id: 'browser' } });
+  assert.equal(denied.status, 401);
 });
 
 test('oversized request bodies are rejected with 413', async () => {
