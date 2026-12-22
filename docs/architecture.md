@@ -38,6 +38,7 @@ Three rules never change:
 | `<name>/.git/lpm/features/<id>/` | private captured feature patch, touched files, redacted session dump and summary | yes, only if you no longer need the feature catalog |
 | `<name>/.git/lpm/work-sessions.json` | pending Work-on-it session-to-base bindings | no — until the resulting commit is Applied |
 | `.deployed/<name>@<sha12>/` | immutable snapshots (git worktrees); `.deployed/<name>` is the stable link | yes (rebuilt on demand); the live one and the rollback target are protected |
+| `.undo/` | copy of `scripts/undo.mjs` and `lib/`, refreshed at every start, for when dsh will not start | yes (the next start recreates it) |
 | `.work/<name>/` | trial-merge worktree during an update/conflict | only via Abort |
 | `.backup/<pkg>@<ver>/` | the original of a built-in dsh package (`~2`, `~3`… for later ones), and installed copies of profile plugins kept before being replaced | **no** while the package is overridden |
 | `.nested/` | private `node_modules` of a core package | no while overridden |

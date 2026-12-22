@@ -4,6 +4,8 @@
 
 ### Fixed
 - **Finish update** needs every conflicted file marked resolved (`git add` to keep, `git rm` to delete), including deleted and binary files, which have no conflict markers; hand-resolved files need this too. It now refuses a renamed package or unsupported manifest after a conflict, as after a clean update.
+- **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.
+- `undo.mjs --home <dir>` now changes only that home: its `dsh plugin` calls wrote to the default home. Unknown options and missing values are refused instead of ignored.
 - **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.
 - **Delete** checks what dsh really loads, not only the record (for example after a registry rebuild). A plugin dsh still uses is not deleted: its card shows **Applied**, so you can **Unlink** first.
 - **Unlink** of a built-in plugin builds the replacement before removing your version. Offline, or with no usable backup, it fails and dsh keeps the package it has.
