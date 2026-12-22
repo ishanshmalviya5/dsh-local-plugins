@@ -6,7 +6,6 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrate, openLocalPlugins } from './settings.mjs';
 
-const url = process.env.DSH_BROWSER_URL;
 const home = process.env.DSH_BROWSER_HOME;
 const dshBin = process.env.DSH_BROWSER_DSH_BIN;
 const NAME = 'dsh-jev-decide';
@@ -16,11 +15,11 @@ const spec = () => JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8'
 const loads = () => existsSync(join(profile, 'node_modules', NAME, 'package.json'));
 
 test('Delete of a plugin dsh still uses is refused, and Unlink then Delete works', async ({ page }) => {
-  expect(url && home && dshBin, 'run through test/browser/run.mjs').toBeTruthy();
+  expect(home && dshBin, 'run through test/browser/run.mjs').toBeTruthy();
   execFileSync(dshBin, ['plugin', '--profile', 'lpm-test', 'add', NAME], { env: { ...process.env, DSH_HOME: home }, stdio: 'pipe' });
   const original = spec();
 
-  const settings = await openLocalPlugins(page, url);
+  const settings = await openLocalPlugins(page);
   await migrate(page, settings, NAME);
   await settings.getByRole('button', { name: 'Apply', exact: true }).click({ timeout: 60_000 });
   await expect(settings.getByRole('button', { name: 'Unlink (restore original)' })).toBeVisible({ timeout: 60_000 });

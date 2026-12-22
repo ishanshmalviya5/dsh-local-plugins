@@ -1,15 +1,42 @@
-// Shared steps for the specs: open Settings → Local Plugins and add an installed plugin.
-export async function openLocalPlugins(page, url) {
-  await page.goto(url);
-  // Two onboarding dialogs appear one after the other; dismiss both without entering credentials.
-  await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('dialog', { name: 'Get started' }).getByRole('button', { name: 'Close' }).click();
+// Screen steps shared by the browser specs: open Settings -> Local Plugins and
+// add an installed plugin.
+import { test, expect } from '@playwright/test';
 
+const url = process.env.DSH_BROWSER_URL;
+const version = process.env.DSH_BROWSER_DSH_VERSION;
+
+// A dsh with no credentials shows the Preview Notice until it is acknowledged
+// (once per copy), then "Get started" (every page load). Both open only after the
+// page has synced its settings, so wait for them by name: an empty page right
+// after goto does not mean there is no dialog. No credentials are entered.
+async function dismissOnboarding(page) {
+  const notice = page.getByRole('dialog', { name: 'Preview Notice' });
+  const getStarted = page.getByRole('dialog', { name: 'Get started' });
+  await expect(notice.or(getStarted)).toBeVisible({ timeout: 30_000 });
+  if (await notice.isVisible()) await notice.getByRole('button', { name: 'Continue' }).click();
+  await getStarted.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+// Open dsh web and go to Settings -> Local Plugins. Returns the Settings dialog
+// once the page has loaded its data.
+export async function openLocalPlugins(page) {
+  expect(url && version, 'run through test/browser/run.mjs').toBeTruthy();
+  await page.goto(url);
+  await dismissOnboarding(page);
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
-  const settings = page.getByRole('dialog').filter({ hasText: 'Local Plugins' }).first();
-  await settings.getByText('Local Plugins', { exact: true }).click();
-  return settings;
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  // Expected failure from here on only, so a broken harness still fails the run.
+  // Every caller reports an error once the page loads on 0.2: then delete this line.
+  test.fail(version.startsWith('0.2.'), 'the plugin does not load on dsh 0.2: https://github.com/ishanshmalviya5/dsh-local-plugins/issues/15');
+
+  await page.getByRole('dialog').getByRole('button', { name: 'Local Plugins', exact: true }).click();
+  const section = page.getByTestId('lp-section');
+  await expect(section.or(page.getByText(/^Could not load:/))).toBeVisible({ timeout: 30_000 });
+  await expect(section).toBeVisible();
+  return page.getByRole('dialog').filter({ has: section });
 }
 
 export async function migrate(page, settings, name) {

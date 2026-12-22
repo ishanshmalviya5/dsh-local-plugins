@@ -5,13 +5,12 @@ import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { migrate, openLocalPlugins } from './settings.mjs';
 
-const url = process.env.DSH_BROWSER_URL;
 const home = process.env.DSH_BROWSER_HOME;
 const NAME = '@deepseek-ai/dsh-time-context';
 
 test('a built-in plugin that cannot be restored stays in place and Applied', async ({ page }) => {
-  expect(url && home, 'run through test/browser/run.mjs').toBeTruthy();
-  const settings = await openLocalPlugins(page, url);
+  expect(home, 'run through test/browser/run.mjs').toBeTruthy();
+  const settings = await openLocalPlugins(page);
   await migrate(page, settings, NAME);
   await settings.getByRole('button', { name: 'Apply', exact: true }).click({ timeout: 60_000 });
   await page.getByRole('dialog').last().getByRole('button', { name: /^(Confirm|Apply|Continue|OK)/ }).click();

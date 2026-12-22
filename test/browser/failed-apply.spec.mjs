@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLocalPlugins } from './ui.mjs';
+import { openLocalPlugins } from './settings.mjs';
 
 const home = process.env.DSH_BROWSER_HOME;
 const dshBin = process.env.DSH_BROWSER_DSH_BIN;
