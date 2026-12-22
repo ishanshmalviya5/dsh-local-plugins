@@ -273,6 +273,58 @@ test('Delete refuses when only node_modules still points at the deployment', asy
   assert.ok(profileLoads());
 });
 
+const rebuild = async () => { writeFileSync(w.env.registryFile, '{oops'); await w.mgr.repair(w.log); };
+
+test('a registry rebuild records a live built-in override as applied, and Unlink restores the original from its backup', async () => {
+  await applyCore();
+  const { backup } = reg().plugins[CORE].core;
+  await rebuild();
+
+  const p = reg().plugins[CORE];
+  assert.equal(p.applied, true);
+  assert.equal(p.core.backup, backup);
+  assert.equal(p.core.originalVersion, '1.0.0');
+  assert.equal(p.deployedSha, g(repo(CORE), 'rev-parse', 'local'));
+
+  await coreOffline(() => w.mgr.restore({ name: CORE }, w.log)); // the backup is enough: no download
+  assert.ok(coreLoads() && !lstatSync(corePath()).isSymbolicLink());
+  assert.match(readFileSync(join(corePath(), 'lib/index.js'), 'utf8'), /hand edit/);
+  await w.mgr.deletePlugin({ name: CORE, confirmName: CORE }, w.log);
+  assert.ok(coreLoads());
+});
+
+test('after a rebuild, the backup of the installed dsh version wins over an older one', async () => {
+  const older = join(w.env.backupDir, '@deepseek-ai__dsh-fake-core@0.9.0');
+  mkdirSync(older, { recursive: true });
+  writeFileSync(join(older, 'package.json'), JSON.stringify({ name: CORE, version: '0.9.0' }));
+  await applyCore();
+  await rebuild();
+  await w.mgr.apply({ name: CORE }, w.log);                    // applying again keeps the record
+  assert.equal(reg().plugins[CORE].core.originalVersion, '1.0.0');
+  await w.mgr.restore({ name: CORE }, w.log);
+  assert.equal(JSON.parse(readFileSync(join(corePath(), 'package.json'), 'utf8')).version, '1.0.0');
+});
+
+test('a live built-in override that lost its registry entry is adopted as applied, and the notice says so', async () => {
+  await applyCore();
+  editRegistry((r) => { delete r.plugins[CORE]; });
+  await w.mgr.repair(w.log);
+  assert.equal(reg().plugins[CORE].applied, true);
+  assert.match(reg().notices.find((x) => x.title === `${CORE} is tracked again`).message, /added it back \(applied/);
+  await w.mgr.restore({ name: CORE }, w.log);
+  assert.ok(coreLoads() && !lstatSync(corePath()).isSymbolicLink());
+});
+
+test('a live profile plugin survives a registry rebuild as applied, and Unlink then Delete leave dsh loadable', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  await rebuild();
+  assert.equal(reg().plugins['lpm-npm'].applied, true);
+  await w.mgr.restore({ name: 'lpm-npm' }, w.log);
+  await w.mgr.deletePlugin({ name: 'lpm-npm', confirmName: 'lpm-npm' }, w.log);
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], 'latest'); // the old range is not in the repo
+});
+
 test('Delete after a registry rebuild leaves a live built-in override in place', async () => {
   await applyCore();
   writeFileSync(w.env.registryFile, '{oops');
