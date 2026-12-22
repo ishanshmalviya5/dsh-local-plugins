@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- **Clean up** keeps the running and the previous version at any retention setting (at "keep 1", or after deploying an older commit, the rollback version could be deleted).
+- **Clean up** keeps a trial-merge folder that may hold your conflict resolutions when no Update tracks it any more (for example after a registry rebuild).
 - **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.
 - `undo.mjs --home <dir>` now changes only that home: its `dsh plugin` calls wrote to the default home. Unknown options and missing values are refused instead of ignored.
 - **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.

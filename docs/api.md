@@ -63,7 +63,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `applyDep` | `{ name, dep?, range?, allowScripts?, alwaysAllow? }` | Save the override (if `dep` is given), apply, then verify it is in the committed `package.json`, the deployment and the installed dependency. Result carries `verified`; the outcome is kept as `overrideCheck` in the plugin state. A failed verification is an error. |
 | `trust` | `{ name, trust }` | Grant/revoke "always allow scripts". |
 | `delete` | `{ name, confirmName }` | Stop tracking a plugin: its repo moves to `.trash/`. Needs the exact name typed back; refused while applied (`NOT_UNLINKED`) or mid-update. |
-| `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the live one or the rollback target. |
+| `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the running or the previous version, or a folder with conflict resolutions. |
 | `repair` | — | Recover interrupted operations, sweep stale files, reconcile registry ↔ disk ↔ git. Safe to repeat. |
 | `reapplyAll` | — | After a dsh upgrade: check, merge clean updates, re-link. |
 
