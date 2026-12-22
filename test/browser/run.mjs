@@ -31,7 +31,7 @@ const PROFILE = 'lpm-test';
 const SERVER_ENV = { 'failed-apply.spec.mjs': { LPM_FAIL_AT: 'linked' } };
 // Spec files with agent sessions: their dsh web talks to the fake model the spec
 // starts itself (fake-model.mjs), on the port after the dsh one.
-const FAKE_MODEL_SPECS = new Set(['agent-session.spec.mjs', 'deploy-features.spec.mjs', 'work-on-it.spec.mjs']);
+const FAKE_MODEL_SPECS = new Set(['agent-session.spec.mjs', 'deploy-features.spec.mjs', 'feature-requests.spec.mjs', 'work-on-it.spec.mjs']);
 const MODEL_PORT = BASE_PORT + 1;
 const realHome = homedir(); // read once, before HOME is replaced; used for the guard and the browser cache
 
