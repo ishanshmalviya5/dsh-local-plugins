@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { createManager } from '../lib/actions.js';
 import { g, makeWorld } from './helpers.js';
@@ -347,4 +347,21 @@ test('an Apply with no changes consumes an empty Work session without creating a
   await mgr.apply({ name: 'lpm-npm' }, w.log);
   assert.deepEqual((await mgr.features({ name: 'lpm-npm' })).features, []);
   assert.deepEqual(reads, []);
+});
+
+test('a session whose workspace is the repo behind a symlink still keeps its requests', async () => {
+  const alias = join(w.base, 'alias');
+  const { mgr } = await trackedManager(new Map([[
+    'aliased-session',
+    { session: { id: 'aliased-session', cwd: alias }, events: [{ type: 'user/message', data: { content: [{ type: 'text', text: 'Add a greeting.' }] } }] },
+  ]]));
+  const repo = w.env.repoDir('lpm-npm');
+  symlinkSync(repo, alias, 'junction');
+  await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'aliased-session' });
+  writeFileSync(join(repo, 'greeting.js'), 'export const hello = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
+  await mgr.apply({ name: 'lpm-npm' }, w.log);
+
+  const [feature] = (await mgr.features({ name: 'lpm-npm' })).features;
+  assert.match(readFileSync(feature.artifacts.summary, 'utf8'), /## User requests\n- Add a greeting\./);
 });
