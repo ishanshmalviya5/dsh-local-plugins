@@ -195,10 +195,11 @@ test('state machine: states follow events, and illegal actions are refused with 
   r.plugins['lpm-npm'].pending = { worktree: join(w.env.workDir, 'x'), branch: 'b', conflicts: ['a.js'], target: '2' };
   (await import('../lib/registry.js')).saveRegistry(w.env.registryFile, r);
   assert.equal((await st()).id, 'CONFLICT');
-  for (const action of ['apply', 'restore', 'update', 'commit']) {
+  for (const action of ['apply', 'update', 'commit']) {
     await assert.rejects(w.mgr[action]({ name: 'lpm-npm' }, w.log), (e) => e.status === 409 && e.code === 'INVALID_STATE_CONFLICT' && /Finish it/.test(e.message), action);
   }
   assert.ok((await st()).allowed.includes('finish'));
+  assert.ok((await st()).allowed.includes('restore'), 'Unlink is always a way back');
 });
 
 test('the crash agent draft names the rescue branch/stash and forbids touching the live install', async () => {

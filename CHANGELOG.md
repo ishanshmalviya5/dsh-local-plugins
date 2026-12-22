@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Finish update** needs every conflicted file marked resolved (`git add` to keep, `git rm` to delete), including deleted and binary files, which have no conflict markers; hand-resolved files need this too. It now refuses a renamed package or unsupported manifest after a conflict, as after a clean update.
+- **A plugin with a conflicted update can be unlinked**, from the UI and with `undo.mjs`. The unfinished update and your conflict resolutions are kept, to finish or abort later.
 - **Reapply all** only switches Link lost plugins back to their **Running version**: it no longer checks origins, merges updates or commits, so a rollback stays in effect and a conflict or an offline origin cannot leave a plugin off. If any plugin cannot be restored it stays **Link lost**, the banner stays and the operation reads as failed, with the reason per plugin. When the dsh version has changed, built-in plugins are left stock and the result says so (interim rule).
 - A healthy plugin is no longer reverted because a second dsh started on the same home, because a dsh of another profile started, because the machine restarted, or because dsh's terminal was closed, within 60 s of a start after Apply.
 - **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.

@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeWorld, makeGitOrigin } from './helpers.js';
+import { makeWorld, makeGitOrigin, makeTarball } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { run } from '../lib/run.js';
 
@@ -130,6 +130,23 @@ test('emergency undo restores originals without dsh running', async () => {
   assert.ok(!lstatSync(corePath()).isSymbolicLink(), 'original folder is back');
   assert.match(readFileSync(join(corePath(), 'lib/index.js'), 'utf8'), /hand edit/);
   assert.match(undo('--list'), /nothing is applied/);
+});
+
+test('emergency undo restores a plugin whose update stopped on conflicts, keeping the resolution work', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  writeFileSync(join(w.env.repoDir('lpm-npm'), 'index.js'), 'export const line = "mine";\n');
+  await w.mgr.commit({ name: 'lpm-npm', message: 'mine' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  makeTarball(w.fixtures, 'lpm-npm', '1.2.0', { 'index.js': 'export const line = "theirs";\n' });
+  assert.equal((await w.mgr.update({ name: 'lpm-npm' }, w.log)).status, 'conflict');
+  const { worktree } = reg().plugins['lpm-npm'].pending;
+  writeFileSync(join(worktree, 'index.js'), 'export const line = "mine+theirs";\n'); // resolved, not yet finished
+
+  assert.match(undo('--all'), /restored lpm-npm[\s\S]*done/);
+
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], '^1.0.0', 'dsh loads the original');
+  assert.equal(readFileSync(join(worktree, 'index.js'), 'utf8'), 'export const line = "mine+theirs";\n');
+  assert.deepEqual(reg().plugins['lpm-npm'].pending.conflicts, ['index.js'], 'the update can still be finished');
 });
 
 test('the documented emergency command exists after a normal install, and works', async () => {
