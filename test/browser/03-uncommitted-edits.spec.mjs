@@ -14,30 +14,13 @@ const fixture = (...args) => execFileSync(process.execPath, [fileURLToPath(new U
   env: { ...process.env, LPM_FIXTURE_ROOT: fixtures() }, stdio: 'pipe',
 });
 
-// Dismiss onboarding dialogs without entering any credentials.
-async function clearDialogs(page) {
-  for (let i = 0; i < 8; i++) {
-    const dialog = page.locator('[role=dialog]');
-    if ((await dialog.count()) === 0) return;
-    const last = dialog.last();
-    for (const name of [/^OK$/, /^Continue$/, /close/i]) {
-      const button = last.getByRole('button', { name });
-      if ((await button.count()) > 0) {
-        await button.first().click();
-        await page.waitForTimeout(500);
-        break;
-      }
-    }
-  }
-}
-
 test('uncommitted edits stop Apply, Update and Dependency overrides until they are committed', async ({ page }) => {
   expect(url && home, 'run through test/browser/run.mjs').toBeTruthy();
   fixture('init');
   await page.goto(url);
-  // the preview notice can arrive after the page: wait for it, or it lands on top of Settings later
-  await page.getByRole('dialog').first().waitFor({ timeout: 15_000 }).catch(() => {});
-  await clearDialogs(page);
+  // Two onboarding dialogs load after the page, one after the other; dismiss both without entering credentials.
+  await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('dialog', { name: 'Get started' }).getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
