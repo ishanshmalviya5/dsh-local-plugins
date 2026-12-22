@@ -3,7 +3,6 @@
 import { test, expect } from '@playwright/test';
 
 const url = process.env.DSH_BROWSER_URL;
-const version = process.env.DSH_BROWSER_DSH_VERSION;
 
 // A dsh with no credentials shows the Preview Notice until it is acknowledged
 // (once per copy), then "Get started" (every page load). Both open only after the
@@ -16,14 +15,6 @@ async function dismissOnboarding(page) {
   if (await notice.isVisible()) await notice.getByRole('button', { name: 'Continue' }).click();
   await getStarted.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-}
-
-// The plugin does not load on dsh 0.2. Call this right before the first step that
-// needs it, so that a broken harness still fails the run. Every caller reports an
-// error once the plugin loads on 0.2: then delete this function.
-export function expectFailureOn02() {
-  expect(version, 'run through test/browser/run.mjs').toBeTruthy();
-  test.fail(version.startsWith('0.2.'), 'the plugin does not load on dsh 0.2: https://github.com/ishanshmalviya5/dsh-local-plugins/issues/15');
 }
 
 // Open dsh web and go to Settings -> Local Plugins. Returns the Settings dialog
@@ -41,7 +32,6 @@ export async function openSettings(page) {
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 
-  expectFailureOn02();
   await page.getByRole('dialog').getByRole('button', { name: 'Local Plugins', exact: true }).click();
   const section = page.getByTestId('lp-section');
   await expect(section.or(page.getByText(/^Could not load:/))).toBeVisible({ timeout: 30_000 });

@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expectFailureOn02, openLocalPlugins } from './settings.mjs';
+import { openLocalPlugins } from './settings.mjs';
 import { stopGroup } from './stop.mjs';
 
 const url = process.env.DSH_BROWSER_URL;
@@ -51,7 +51,6 @@ test('a second dsh on the same home leaves a freshly applied plugin running', as
   expect(url && home && dshBin, 'run through test/browser/run.mjs').toBeTruthy();
   execFileSync(dshBin, ['plugin', '--profile', 'lpm-test', 'add', PLUGIN], { env: process.env, stdio: 'pipe' });
   await page.goto(url);
-  expectFailureOn02();
 
   await op(page, 'migrate', { name: PLUGIN });
   writeFileSync(join(home, 'local-plugins', PLUGIN, 'LOCAL-EDIT.md'), 'my change\n');

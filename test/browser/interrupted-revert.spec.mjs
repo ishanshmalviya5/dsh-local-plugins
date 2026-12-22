@@ -76,6 +76,8 @@ test('a plugin that kills dsh again during its revert is still reverted', async 
   const next = third.out.split('\n').find((l) => l.includes('dsh web: http')).split('dsh web: ')[1].trim();
   await page.goto(next);
   const popup = page.getByRole('dialog', { name: `${PLUGIN} crashed dsh and was reverted` });
+  // enabled only when this dsh has the session services the client uses
+  await expect(popup.getByRole('button', { name: 'Work on it' })).toBeEnabled();
   await popup.getByRole('button', { name: 'OK' }).click(); // it sits above dsh's own onboarding
   await expect(popup).toHaveCount(0);
 
