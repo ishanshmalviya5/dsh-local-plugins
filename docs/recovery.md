@@ -34,6 +34,10 @@ Force-killing dsh (`kill -9`) inside the window cannot be told apart from a cras
 
 For a real crash:
 
+The revert is recorded before it starts, and its first step takes the crashing code out of dsh (built-in package → original back; third-party plugin → `dsh plugin remove`) before anything else in that dsh can run. If dsh dies, or is closed, before the rest is done, the next start finishes it, however much later.
+
+Then:
+
 1. your work is saved: uncommitted edits → `git stash` (`lpm rescue …`), committed work → branch `lpm-rescue/<time>`. `local` is never rewritten.
 2. built-in package → the original comes back from `.backup/`. Third-party plugin → the newest upstream release that passes the load check goes live.
 3. if that crashes too → the plugin is taken out of dsh (`dsh plugin remove`) and marked **DISABLED**.

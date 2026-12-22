@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -391,4 +391,90 @@ test('closing the terminal dsh runs in (SIGHUP) is not a crash', async () => {
   const next = await boot();
   assert.deepEqual(next.health.crashed, []);
   assertUntouched(sha);
+});
+
+/** A dsh that a plugin kills while its startup recovery is still running. */
+function dieInStartup() {
+  const over = JSON.stringify({ dshHome: w.dshHome, profile: 'web', dsh: w.env.dsh });
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./fixtures/dsh-process.mjs', import.meta.url)), 'die', over], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+}
+
+/** What dsh would load for lpm-npm: nothing, or the code its profile links. */
+const loaded = () => (profilePkg()['lpm-npm'] ? readFileSync(join(realpathSync(w.env.stableLink('lpm-npm')), 'index.js'), 'utf8') : null);
+
+/** Applied, seen by one dsh that then died: the next start reverts. */
+async function crashedOnce() {
+  const sha = await applied();
+  await crash(await dshProcess());
+  writeFileSync(join(repo('lpm-npm'), 'wip.txt'), 'unsaved work');
+  return sha;
+}
+
+function assertReverted(crashedSha) {
+  const p = reg().plugins['lpm-npm'];
+  assert.equal(p.applied, true);
+  assert.notEqual(p.deployedSha, crashedSha);
+  assert.ok(loaded() && !loaded().includes('healthy change'), 'the upstream release is what dsh loads');
+  assert.equal(p.lastCrash.sha, crashedSha);
+  assert.equal(p.lastCrash.mode, 'fallback');
+  assert.match(g(repo('lpm-npm'), 'stash', 'list'), /lpm rescue/);
+  assert.equal(reg().notices.filter((x) => x.kind === 'crash-revert').length, 1);
+}
+
+test('a plugin that kills dsh while it is being reverted is out of dsh before it can, and the next start finishes', async () => {
+  const sha = await crashedOnce();
+  dieInStartup();
+  assert.equal(loaded(), null, 'dsh no longer loads the code that kills it');
+  mock.method(os, 'uptime', () => 0); // however much later the next start is
+  await boot();
+  assertReverted(sha);
+});
+
+test('dsh dying while the fallback release is being built: the next start finishes, even after a clean shutdown in between', async () => {
+  const sha = await crashedOnce();
+  process.env.LPM_FAIL_AT = 'prepare:crash';
+  try { await assert.rejects(boot(), /injected crash/); } finally { delete process.env.LPM_FAIL_AT; }
+  w.mgr.cleanExit();
+  await boot();
+  assertReverted(sha);
+});
+
+test('a built-in plugin that kills dsh during its revert: the original is back at once, and the next start reports it', async () => {
+  await w.mgr.migrate({ name: CORE }, w.log);
+  const path = join(w.nm, '@deepseek-ai', 'dsh-fake-core');
+  const original = readFileSync(join(path, 'lib/index.js'), 'utf8');
+  writeFileSync(join(repo(CORE), 'lib/index.js'), 'export const v = 99;\n');
+  await w.mgr.commit({ name: CORE, message: 'mod' }, w.log);
+  await w.mgr.apply({ name: CORE }, w.log);
+  await crash(await dshProcess());
+  dieInStartup();
+  assert.ok(!lstatSync(path).isSymbolicLink());
+  assert.equal(readFileSync(join(path, 'lib/index.js'), 'utf8'), original);
+  const r = await boot();
+  assert.equal(r.health.reverted[0].mode, 'original');
+  assert.equal(reg().plugins[CORE].applied, false);
+  assert.ok(reg().notices.some((x) => x.kind === 'crash-revert'));
+});
+
+test('a revert another running dsh is still doing is left to it', async () => {
+  await crashedOnce();
+  const other = await dshProcess({ profile: 'web', mode: 'idle' });
+  dieInStartup();
+  const r = reg();
+  r.plugins['lpm-npm'].revert.pid = other.pid; // it is the one reverting
+  saveRegistry(w.env.registryFile, r);
+  assert.deepEqual((await boot()).health.crashed, []);
+  await crash(other);
+  assert.deepEqual((await boot()).health.crashed, ['lpm-npm']);
+});
+
+test('the emergency undo puts the original back over an unfinished revert, and nothing is deployed afterwards', async () => {
+  await crashedOnce();
+  dieInStartup();
+  const undo = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/undo.mjs', import.meta.url)), '--all', '--home', w.dshHome, '--dsh-root', w.dshRoot], { encoding: 'utf8' });
+  assert.equal(undo.status, 0, undo.stdout + undo.stderr);
+  assert.equal(profilePkg()['lpm-npm'], '^1.0.0');
+  assert.deepEqual((await boot()).health.crashed, []);
+  assert.equal(profilePkg()['lpm-npm'], '^1.0.0', 'still the original');
 });
