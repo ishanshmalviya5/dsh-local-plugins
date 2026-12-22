@@ -394,6 +394,25 @@ test('closing the terminal dsh runs in (SIGHUP) is not a crash', async () => {
   assertUntouched(sha);
 });
 
+test('an uncaught error is a crash, although dsh disposes its plugins before it exits', async () => {
+  await applied();
+  const first = await dshProcess({ mode: 'entry' });
+  await end(first, () => first.stdin.write('fatal\n'));
+  assert.equal(first.exitCode, 1);
+  assert.deepEqual((await boot()).health.crashed, ['lpm-npm']);
+});
+
+for (const [how, command, code] of [['stopping dsh (SIGTERM)', 'exit', 0], ['Ctrl-C', 'interrupt', 130]]) {
+  test(`${how} is not a crash`, async () => {
+    const sha = await applied();
+    const first = await dshProcess({ mode: 'entry' });
+    await end(first, () => first.stdin.write(`${command}\n`));
+    assert.equal(first.exitCode, code);
+    assert.deepEqual((await boot()).health.crashed, []);
+    assertUntouched(sha);
+  });
+}
+
 /** A dsh that a plugin kills while its startup recovery is still running. */
 function dieInStartup() {
   const over = JSON.stringify({ dshHome: w.dshHome, profile: 'web', dsh: w.env.dsh });

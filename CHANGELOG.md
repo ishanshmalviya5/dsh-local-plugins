@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **A plugin whose uncaught error takes dsh down is now reverted.** dsh disposes its plugins before it exits 1, which was recorded as a clean shutdown. Only an exit with code 0 or 130 is one now.
 - **Finish update** needs every conflicted file marked resolved (`git add` to keep, `git rm` to delete), including deleted and binary files, which have no conflict markers; hand-resolved files need this too. It now refuses a renamed package or unsupported manifest after a conflict, as after a clean update.
 - **A plugin with a conflicted update can be unlinked**, from the UI and with `undo.mjs`. The unfinished update and your conflict resolutions are kept, to finish or abort later.
 - **Clean up** keeps the running and the previous version at any retention setting (at "keep 1", or after deploying an older commit, the rollback version could be deleted).
