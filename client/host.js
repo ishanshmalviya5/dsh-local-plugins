@@ -45,6 +45,16 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     && typeof conversation?.input?.for === 'function'
     && typeof presets?.select === 'function',
   );
+  // A new session's draft lives in its scope, which dsh drops, draft and all, when the last
+  // reference is released. So ours is released only once the open session holds its own.
+  const unshown = new Map(); // sessionId -> reference, until navigateAgent shows the session
+  const release = (reference) => {
+    try { reference?.release?.(); } catch { /* already released */ }
+  };
+  const releaseAgent = (sessionId) => {
+    release(unshown.get(sessionId));
+    unshown.delete(sessionId);
+  };
   const capabilities = {};
   Object.defineProperties(capabilities, {
     settingsNavigation: {
@@ -120,8 +130,7 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     // `sessions.scope(id)` only answers for a scope dsh has materialized, and a session
     // created a moment ago has none yet: it returned undefined and `conversation.input.for`
     // then threw "Cannot read properties of undefined (reading 'Symbol(dsh.client.scope)')".
-    // retainAgentScope materializes it; it is released once the draft is set, which is
-    // enough because the open session keeps its own scope alive from then on.
+    // retainAgentScope materializes it.
     const reference = typeof sessions.retainAgentScope === 'function' ? sessions.retainAgentScope(sessionId) : null;
     try {
       const scope = reference?.ctx ?? sessions.scope(sessionId);
@@ -129,10 +138,11 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
       const input = conversation.input.for(scope);
       if (typeof input?.setDraft !== 'function') return 'unavailable';
       input.setDraft(draft.text);
+      if (navigate) uiWorkspace.openSession(sessionId);
+      else unshown.set(sessionId, reference);
     } finally {
-      try { reference?.release?.(); } catch { /* already released */ }
+      if (unshown.get(sessionId) !== reference) release(reference);
     }
-    if (navigate) uiWorkspace.openSession(sessionId);
     return sessionId;
   }
 
@@ -140,6 +150,7 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     const workspace = service(ctx, 'uiWorkspace');
     if (!sessionId || typeof workspace?.openSession !== 'function') return false;
     workspace.openSession(sessionId);
+    releaseAgent(sessionId);
     return true;
   }
 
@@ -148,5 +159,6 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     openSettings,
     openAgent,
     navigateAgent,
+    releaseAgent,
   };
 }

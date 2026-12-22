@@ -102,6 +102,48 @@ test('openAgent materializes a fresh session scope instead of crashing on it', a
   assert.equal(made.rev, 0, 'the temporary retain is released, not leaked');
 });
 
+/**
+ * The part of dsh that holds a new session's draft: it lives in the session's scope, which
+ * dsh drops, draft and all, when the last reference is released. An open session holds one.
+ */
+function fakeDshSessions() {
+  const scopes = new Map();
+  const retain = (id) => {
+    const record = scopes.get(id) ?? { id, refs: 0, draft: '' };
+    scopes.set(id, record);
+    record.refs++;
+    return { ctx: record, release() { if (--record.refs === 0) scopes.delete(id); } };
+  };
+  const services = {
+    workspaces: { async create() { return { workspaceId: 'ws-1' }; } },
+    sessions: { async create() { return 'session-new'; }, scope: (id) => scopes.get(id), retainAgentScope: retain },
+    uiWorkspace: { openSession: (id) => { retain(id); } },
+    conversation: { input: { for: (scope) => ({ setDraft: (text) => { scope.draft = text; } }) } },
+    'remote.agentPresets': { async select() { return { ok: true }; } },
+  };
+  const ctx = { get: (name) => services[name], remote: {} };
+  return { ctx, composer: (id) => scopes.get(id)?.draft ?? '', references: (id) => scopes.get(id)?.refs ?? 0 };
+}
+
+test('the prompt is still in the composer of the session openAgent shows', async () => {
+  const { default: createHostAdapter } = await import('../client/host.js');
+  const dsh = fakeDshSessions();
+  const host = createHostAdapter({ ctx: dsh.ctx, document: {} });
+  const id = await host.openAgent({ path: 'repo', text: 'fix it' });
+  assert.equal(dsh.composer(id), 'fix it');
+  assert.equal(dsh.references(id), 1, 'only the open session holds it');
+});
+
+test('the prompt survives until a later navigateAgent shows the session', async () => {
+  const { default: createHostAdapter } = await import('../client/host.js');
+  const dsh = fakeDshSessions();
+  const host = createHostAdapter({ ctx: dsh.ctx, document: {} });
+  const id = await host.openAgent({ path: 'repo', text: 'work on it' }, { navigate: false });
+  assert.equal(await host.navigateAgent(id), true);
+  assert.equal(dsh.composer(id), 'work on it');
+  assert.equal(dsh.references(id), 1, 'only the open session holds it');
+});
+
 test('openAgent reports unavailable when no scope can be resolved, and never throws', async () => {
   const { default: createHostAdapter } = await import('../client/host.js');
   const services = {

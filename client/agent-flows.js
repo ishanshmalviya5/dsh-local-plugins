@@ -28,9 +28,13 @@ export async function openManagedAgent({
   const draft = await request('agentDraft', { name, mode });
   const sessionId = assertAgentOpened(await host.openAgent(draft, { navigate: mode !== 'work' }));
   if (mode === 'work') {
-    await request('recordWorkSession', { name, sessionId, base: workBase });
-    if (typeof host.navigateAgent !== 'function' || !(await host.navigateAgent(sessionId))) {
-      throw new Error('The Work on it session was bound, but dsh could not navigate to it.');
+    try {
+      await request('recordWorkSession', { name, sessionId, base: workBase });
+      if (typeof host.navigateAgent !== 'function' || !(await host.navigateAgent(sessionId))) {
+        throw new Error('The Work on it session was bound, but dsh could not navigate to it.');
+      }
+    } finally {
+      host.releaseAgent?.(sessionId); // a no-op once navigateAgent has shown it
     }
   }
   close?.();
