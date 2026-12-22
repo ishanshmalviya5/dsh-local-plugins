@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- A healthy plugin is no longer reverted because a second dsh started on the same home, because a dsh of another profile started, because the machine restarted, or because dsh's terminal was closed, within 60 s of a start after Apply.
+
 ### Added
 - Verified compatibility with the current npm `latest` dsh release, **0.2.2-rc.5**, and its Cordis **4.1.0** runtime. The isolated live suite passes all 18 scenarios.
 - **Deploy features.** A Work-on-it session is bound to its starting commit, and the next normal Apply captures an immutable feature record: exact patch, touched files, commit metadata, redacted full session context and a readable summary. One or many captured features can be selected in a modal and handed to a Creator-mode agent; the separate **Deploy exact commit…** path remains deterministic and unchanged.
