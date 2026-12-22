@@ -13,7 +13,7 @@ Every failure in the UI shows **what happened**, **whether the current setup is 
 dsh was upgraded or reinstalled and reset its links. Click **Reapply all** in the banner (safe to repeat). If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
 
 ## An update stopped on a conflict
-The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`). Edit the files and remove the conflict markers (or use **Fix with agent**), then **Finish update**. **Abort** throws the trial merge away; your local branch is untouched either way. Nothing is deployed until you Apply.
+The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`). Edit the files and remove the conflict markers (or use **Fix with agent**), then **Finish update**. **Abort** throws the trial merge away; your local branch is untouched either way. Nothing is deployed until you Apply. **Unlink** (or `undo.mjs`) still works while the update is stopped: dsh gets the original back and the worktree with your resolutions stays.
 
 ## An update check fails
 `cannot reach the origin` / `cannot reach npm` → connection or access; nothing was changed. `the pinned tag … no longer exists` → the origin deleted it; your pinned copy is unchanged. `renamed upstream` → the origin published the package under a new name; add that package separately. `unsupported manifest` → update dsh-local-plugins.

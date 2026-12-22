@@ -167,6 +167,29 @@ test('npm update with conflict: pending worktree, live untouched, finish require
   assert.equal(reg().plugins['lpm-npm'].update.available, true);
 });
 
+test('a plugin with a conflicted update can be unlinked; the half-done resolution stays and can still be finished', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const dir = w.env.repoDir('lpm-npm');
+  writeFileSync(join(dir, 'index.js'), 'export const line = "mine";\n');
+  await w.mgr.commit({ name: 'lpm-npm', message: 'mine' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  makeTarball(w.fixtures, 'lpm-npm', '1.2.0', { 'index.js': 'export const line = "theirs";\n' });
+  assert.equal((await w.mgr.update({ name: 'lpm-npm' }, w.log)).status, 'conflict');
+  const { worktree } = reg().plugins['lpm-npm'].pending;
+  writeFileSync(join(worktree, 'index.js'), 'export const line = "mine+theirs";\n'); // resolved, not yet finished
+
+  await w.mgr.restore({ name: 'lpm-npm' }, w.log);
+
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], '^1.0.0', 'dsh loads the original');
+  assert.equal(readFileSync(join(worktree, 'index.js'), 'utf8'), 'export const line = "mine+theirs";\n');
+  const card = (await w.mgr.state(null)).plugins[0];
+  assert.equal(card.status.id, 'CONFLICT');
+  assert.equal(card.applied, false);
+
+  assert.equal((await w.mgr.finish({ name: 'lpm-npm' }, w.log)).status, 'merged');
+  assert.match(readFileSync(join(dir, 'index.js'), 'utf8'), /mine\+theirs/);
+});
+
 test('git origin: add new, build on apply; a failing build leaves the live link alone', async () => {
   const origin = makeGitOrigin(w.base, 'lpm-git');
   await w.mgr.addNew({ input: origin.url }, w.log);

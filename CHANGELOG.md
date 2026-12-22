@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **A plugin with a conflicted update can be unlinked**, from the UI and with `undo.mjs`. The unfinished update and your conflict resolutions are kept, to finish or abort later.
 - **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.
 - `undo.mjs --home <dir>` now changes only that home: its `dsh plugin` calls wrote to the default home. Unknown options and missing values are refused instead of ignored.
 - **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.

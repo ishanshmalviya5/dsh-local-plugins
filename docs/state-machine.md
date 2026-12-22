@@ -8,7 +8,7 @@ One function (`deriveStatus` in `lib/status.js`) decides a plugin's state; the A
 | **APPLIED** | a commit is live, nothing waiting | Deploy older commit… (rollback) | apply, update, restore, commit, setDep, trust, rollback, repair, work | green tag |
 | **CHANGES_PENDING** | applied, but newer or uncommitted work is not | Apply | same as APPLIED | amber tag, "n newer commit(s) not applied" |
 | **UPDATE_AVAILABLE** | the origin has a newer release | Update | same as APPLIED | amber tag + Update button |
-| **CONFLICT** | an update stopped on merge conflicts; nothing was activated | Finish update | finish, abort, trust, repair, work | red tag + conflict banner (files, worktree path, Fix with agent) |
+| **CONFLICT** | an update stopped on merge conflicts; nothing was activated | Finish update | finish, abort, restore, trust, repair, work | red tag + conflict banner (files, worktree path, Fix with agent) |
 | **LINK_LOST** | registry says applied, dsh no longer uses it | Reapply | apply, update, restore, commit, setDep, trust, rollback, repair, work, reapply | amber tag |
 | **REAPPLY_REQUIRED** | dsh was upgraded underneath us | Reapply all | as LINK_LOST | amber tag + upgrade banner |
 | **BROKEN** | registry, disk and git disagree (see issues) | Repair installation | restore, repair, work, rollback, trust, **delete** | red tag + issue list |
@@ -28,7 +28,8 @@ APPLIED ──link vanished──► LINK_LOST ──reapply──► APPLIED
 APPLIED ──dsh restarts < 60 s after Apply──► (built-in: TRACKED, original back)
                                             (third party: APPLIED on the previous upstream release, else DISABLED)
 DISABLED ──new commit + apply──► APPLIED
-any ──restore (Unlink)──► TRACKED          any ──repair──► the state the facts support
+any ──restore (Unlink)──► TRACKED (CONFLICT stays CONFLICT, no longer applied; the update and resolutions are kept)
+any ──repair──► the state the facts support
 TRACKED/DISABLED/BROKEN ──delete (typed name)──► gone (repo in .trash)
 ```
 
