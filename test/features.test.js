@@ -203,9 +203,9 @@ test('feature listing is plugin-scoped and reconstruction drafts describe only s
   assert.match(instructions, /feature work|second feature/i);
   assert.ok(instructions.includes(secondFeature.commit), 'selected commit metadata reaches the draft');
   assert.match(instructions, /session-one/, 'dependent feature context is included');
-  assert.match(instructions, /git switch --create .* upstream/);
+  assert.match(instructions, /git worktree add -b lpm-feature-replay-\S+ \S+ upstream/);
   assert.doesNotMatch(instructions, /git branch --force local/);
-  assert.match(instructions, /git apply --3way/);
+  assert.match(instructions, /git -C \S+ apply --3way/);
   for (const file of Object.values(secondFeature.artifacts)) assert.ok(instructions.includes(relative(repo, file)), file);
   for (const file of Object.values(first.artifacts)) assert.ok(instructions.includes(relative(repo, file)), file);
   assert.ok(!instructions.includes(repo), 'feature draft does not expose the private absolute repo path');
