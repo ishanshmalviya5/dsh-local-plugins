@@ -23,7 +23,15 @@ test('Work on it on the crash pop-up leaves an unsent prompt', async ({ page }) 
 
   const popup = page.getByRole('dialog', { name: title });
   await expect(popup).toContainText('It was reverted.', { timeout: 30_000 }); // the screen polls every 15 s
-  await popup.getByRole('button', { name: 'Work on it' }).click();
+  const work = popup.getByRole('button', { name: 'Work on it' });
+
+  // a session that cannot be prepared says why, and the pop-up stays to try again
+  await page.route('**/local-plugins-api/agentDraft', (route) => route.fulfill({ json: { ok: false, error: { message: 'the draft could not be read' } } }));
+  await work.click();
+  await expect(popup.getByRole('alert')).toContainText('Could not open an agent session: the draft could not be read');
+  await page.unroute('**/local-plugins-api/agentDraft');
+
+  await work.click();
   await expect(popup).toHaveCount(0);
   await expect(page.getByRole('textbox').filter({ hasText: 'crashed dsh after it was applied' })).toContainText(`\`${NAME}\``, { timeout: 30_000 });
   expect(JSON.parse(readFileSync(file, 'utf8')).notices[0].dismissed).toBe(true);

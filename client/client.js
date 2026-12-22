@@ -80,6 +80,17 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
   const supportsAgentSessions = ({ workspaces, sessions, uiWorkspace, conversation, presets }) => Boolean(
     typeof workspaces?.create === "function" && typeof sessions?.create === "function" && typeof sessions?.scope === "function" && typeof uiWorkspace?.openSession === "function" && typeof conversation?.input?.for === "function" && typeof presets?.select === "function"
   );
+  const unshown = /* @__PURE__ */ new Map();
+  const release = (reference) => {
+    try {
+      reference?.release?.();
+    } catch {
+    }
+  };
+  const releaseAgent = (sessionId) => {
+    release(unshown.get(sessionId));
+    unshown.delete(sessionId);
+  };
   const capabilities = {};
   Object.defineProperties(capabilities, {
     settingsNavigation: {
@@ -159,26 +170,26 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
       const input = conversation.input.for(scope);
       if (typeof input?.setDraft !== "function") return "unavailable";
       input.setDraft(draft.text);
+      if (navigate) uiWorkspace.openSession(sessionId);
+      else unshown.set(sessionId, reference);
     } finally {
-      try {
-        reference?.release?.();
-      } catch {
-      }
+      if (unshown.get(sessionId) !== reference) release(reference);
     }
-    if (navigate) uiWorkspace.openSession(sessionId);
     return sessionId;
   }
   async function navigateAgent(sessionId) {
     const workspace = service(ctx, "uiWorkspace");
     if (!sessionId || typeof workspace?.openSession !== "function") return false;
     workspace.openSession(sessionId);
+    releaseAgent(sessionId);
     return true;
   }
   return {
     capabilities,
     openSettings,
     openAgent,
-    navigateAgent
+    navigateAgent,
+    releaseAgent
   };
 }
 
@@ -320,9 +331,13 @@ async function openManagedAgent({
   const draft = await request("agentDraft", { name: name2, mode });
   const sessionId = assertAgentOpened(await host.openAgent(draft, { navigate: mode !== "work" }));
   if (mode === "work") {
-    await request("recordWorkSession", { name: name2, sessionId, base: workBase });
-    if (typeof host.navigateAgent !== "function" || !await host.navigateAgent(sessionId)) {
-      throw new Error("The Work on it session was bound, but dsh could not navigate to it.");
+    try {
+      await request("recordWorkSession", { name: name2, sessionId, base: workBase });
+      if (typeof host.navigateAgent !== "function" || !await host.navigateAgent(sessionId)) {
+        throw new Error("The Work on it session was bound, but dsh could not navigate to it.");
+      }
+    } finally {
+      host.releaseAgent?.(sessionId);
     }
   }
   close?.();
@@ -1292,6 +1307,7 @@ function LocalPluginsSection({ store, host, close }) {
 }
 function NoticePopup({ store, host, notice, onDone, mutable }) {
   const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)(null);
   async function dismiss() {
     setBusy(true);
     if (mutable) await call("dismissNotice", { id: notice.id }).catch(() => {
@@ -1301,12 +1317,12 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
   }
   async function work() {
     setBusy(true);
+    setError(null);
     try {
-      const draft = await call("agentDraft", { name: notice.plugin, mode: "crash" });
+      await openManagedAgent({ name: notice.plugin, mode: "crash", host });
       await dismiss();
-      const opened = await host.openAgent(draft);
-      if (opened === "unavailable") throw new Error("Agent sessions are unavailable; copy the repository path to open it manually.");
-    } catch {
+    } catch (err) {
+      setError(err.message);
       setBusy(false);
     }
   }
@@ -1324,7 +1340,8 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
         notice.plugin && ["crash-revert", "crash-recovery"].includes(notice.kind) && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { variant: "primary", disabled: busy || !host.capabilities.agentSessions, onClick: work }, "Work on it")
       )
     },
-    (0, import_react2.createElement)("div", { style: { fontSize: 13, lineHeight: 1.6 }, "data-testid": "lp-popup" }, notice.message)
+    (0, import_react2.createElement)("div", { style: { fontSize: 13, lineHeight: 1.6 }, "data-testid": "lp-popup" }, notice.message),
+    error && (0, import_react2.createElement)("div", { style: { ...c.banner("error"), marginTop: 10 }, role: "alert" }, `Could not open an agent session: ${error}`)
   );
 }
 function Notifications({ store, host }) {

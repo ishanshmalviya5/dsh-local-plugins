@@ -628,6 +628,7 @@ function LocalPluginsSection({ store, host, close }) {
 
 function NoticePopup({ store, host, notice, onDone, mutable }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
   async function dismiss() {
     setBusy(true);
     if (mutable) await call('dismissNotice', { id: notice.id }).catch(() => {});
@@ -636,18 +637,22 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
   }
   async function work() {
     setBusy(true);
+    setError(null);
     try {
-      const draft = await call('agentDraft', { name: notice.plugin, mode: 'crash' });
+      // the notice is dismissed only once the session holds the prompt: until then this can say why it does not
+      await openManagedAgent({ name: notice.plugin, mode: 'crash', host });
       await dismiss();
-      const opened = await host.openAgent(draft);
-      if (opened === 'unavailable') throw new Error('Agent sessions are unavailable; copy the repository path to open it manually.');
-    } catch { setBusy(false); }
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   }
   return h(Modal, { open: true, onClose: dismiss, title: notice.title, closeLabel: 'Close',
     footer: h('div', { style: c.row },
       h(Button, { variant: 'ghost', disabled: busy, onClick: dismiss }, 'OK'),
       notice.plugin && ['crash-revert', 'crash-recovery'].includes(notice.kind) && h(Button, { variant: 'primary', disabled: busy || !host.capabilities.agentSessions, onClick: work }, 'Work on it')) },
-  h('div', { style: { fontSize: 13, lineHeight: 1.6 }, 'data-testid': 'lp-popup' }, notice.message));
+  h('div', { style: { fontSize: 13, lineHeight: 1.6 }, 'data-testid': 'lp-popup' }, notice.message),
+  error && h('div', { style: { ...c.banner('error'), marginTop: 10 }, role: 'alert' }, `Could not open an agent session: ${error}`));
 }
 
 // Mounted in dsh's frame-wide `shell.overlay` slot: the crash popup, and a toast when a plugin has a

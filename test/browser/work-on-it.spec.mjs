@@ -21,6 +21,5 @@ test('Work on it leaves an unsent prompt in a new session', async ({ page }) => 
   });
   await card.getByRole('button', { name: 'Work on it' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
-  test.fail(true, 'the prompt can be missing from the new session: https://github.com/ishanshmalviya5/dsh-local-plugins/issues/16');
   await expectDraft(page, `You are working on the local dsh plugin \`${NAME}\``, `Repo: ${join(home, 'local-plugins', NAME)}`, 'Task:');
 });

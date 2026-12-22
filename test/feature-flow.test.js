@@ -82,3 +82,23 @@ test('squash prepares upstream before requesting and opening its draft', async (
     ['open'],
   ]);
 });
+
+test('Work on it lets go of the session it never shows when binding it fails', async () => {
+  const { openManagedAgent } = await import('../client/agent-flows.js');
+  const released = [];
+  await assert.rejects(openManagedAgent({
+    name: 'example',
+    mode: 'work',
+    workBase: 'base-sha',
+    host: {
+      async openAgent() { return 'session-4'; },
+      async navigateAgent() { assert.fail('must not show an unbound session'); },
+      releaseAgent: (sessionId) => released.push(sessionId),
+    },
+    request: async (action) => {
+      if (action === 'recordWorkSession') throw new Error('The plugin changed');
+      return { path: 'repo', text: 'work draft' };
+    },
+  }), /The plugin changed/);
+  assert.deepEqual(released, ['session-4']);
+});

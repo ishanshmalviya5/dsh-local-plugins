@@ -1,7 +1,6 @@
 // An agent session opened from a plugin card holds the plugin's prompt; sending
 // it reaches the local fake model, where a test can read what the model received.
-// It uses "Squash my changes": "Work on it" does not fill the prompt every time
-// (https://github.com/ishanshmalviya5/dsh-local-plugins/issues/16).
+// It uses "Squash my changes"; work-on-it.spec.mjs covers "Work on it".
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
