@@ -2,15 +2,17 @@
 // card, and what Deploy features does with it, is deploy-features.spec.mjs.
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
-import { openLocalPlugins } from './settings.mjs';
-import { addFixture, expectDraft, NAME } from './drafts.mjs';
+import { addFromOrigin, expectDraft, fixture, openLocalPlugins } from './settings.mjs';
 
 const home = process.env.DSH_BROWSER_HOME;
+const NAME = 'lpm-fake-git';
 
 test('Work on it leaves an unsent prompt in a new session', async ({ page }) => {
   expect(home, 'run through test/browser/run.mjs').toBeTruthy();
-  await openLocalPlugins(page);
-  const card = await addFixture(page);
+  fixture('init');
+  const settings = await openLocalPlugins(page);
+  await addFromOrigin(page, settings, NAME);
+  const card = settings.getByTestId(`lp-card-${NAME}`);
   // The prompt is set before the session is recorded and opened. A slow record makes
   // the lost prompt happen every time instead of now and then (1 run in 10 without).
   await page.route('**/local-plugins-api/recordWorkSession', async (route) => {

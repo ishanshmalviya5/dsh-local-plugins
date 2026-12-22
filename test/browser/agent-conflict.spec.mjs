@@ -2,15 +2,17 @@
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLocalPlugins } from './settings.mjs';
-import { addFixture, expectDraft, fixture, git, NAME } from './drafts.mjs';
+import { addFromOrigin, expectDraft, fixture, git, openLocalPlugins } from './settings.mjs';
 
 const home = process.env.DSH_BROWSER_HOME;
+const NAME = 'lpm-fake-git';
 
 test('Fix with agent leaves an unsent prompt that names the conflicted files', async ({ page }) => {
   expect(home, 'run through test/browser/run.mjs').toBeTruthy();
-  await openLocalPlugins(page);
-  const card = await addFixture(page);
+  fixture('init');
+  const settings = await openLocalPlugins(page);
+  await addFromOrigin(page, settings, NAME);
+  const card = settings.getByTestId(`lp-card-${NAME}`);
   const repo = join(home, 'local-plugins', NAME);
   writeFileSync(join(repo, 'notes.txt'), 'mine\n');
   git(repo, 'commit', '-q', '-am', 'my notes');

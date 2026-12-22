@@ -3,15 +3,16 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLocalPlugins } from './settings.mjs';
-import { addFixture, NAME } from './drafts.mjs';
+import { addFromOrigin, fixture, openLocalPlugins } from './settings.mjs';
 
 const home = process.env.DSH_BROWSER_HOME;
+const NAME = 'lpm-fake-git';
 
 test('Work on it on the crash pop-up leaves an unsent prompt', async ({ page }) => {
   expect(home, 'run through test/browser/run.mjs').toBeTruthy();
-  await openLocalPlugins(page);
-  await addFixture(page);
+  fixture('init');
+  const settings = await openLocalPlugins(page);
+  await addFromOrigin(page, settings, NAME);
   const title = `${NAME} crashed dsh and was reverted`;
 
   // what a start after a crash records

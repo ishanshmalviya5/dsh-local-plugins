@@ -1,12 +1,15 @@
 // Disk usage measures each plugin, and measures again after a deployment.
 import { test, expect } from '@playwright/test';
-import { openLocalPlugins } from './settings.mjs';
-import { addFixture, NAME } from './drafts.mjs';
+import { addFromOrigin, fixture, openLocalPlugins } from './settings.mjs';
+
+const NAME = 'lpm-fake-git';
 
 test('Disk usage shows each plugin and follows a new deployment', async ({ page }) => {
-  await openLocalPlugins(page);
+  fixture('init');
+  const settings = await openLocalPlugins(page);
   const section = page.getByTestId('lp-section');
-  const card = await addFixture(page);
+  await addFromOrigin(page, settings, NAME);
+  const card = settings.getByTestId(`lp-card-${NAME}`);
   await section.getByTestId('lp-disk-toggle').click();
   const disk = section.getByTestId('lp-disk');
   const row = disk.getByText(NAME, { exact: true }).locator('..');

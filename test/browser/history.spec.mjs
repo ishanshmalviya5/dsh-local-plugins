@@ -2,20 +2,22 @@
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLocalPlugins } from './settings.mjs';
-import { addFixture, NAME } from './drafts.mjs';
+import { addFromOrigin, fixture, openLocalPlugins } from './settings.mjs';
 
 const home = process.env.DSH_BROWSER_HOME;
+const NAME = 'lpm-fake-git';
 
 test('Recent operations lists successes and failures, each with its log', async ({ page }) => {
   expect(home, 'run through test/browser/run.mjs').toBeTruthy();
-  await openLocalPlugins(page);
+  fixture('init');
+  const settings = await openLocalPlugins(page);
   const section = page.getByTestId('lp-section');
   const history = section.getByTestId('lp-history');
   await section.getByTestId('lp-history-toggle').click();
   await expect(history).toContainText('Nothing has run since dsh started.');
 
-  const card = await addFixture(page);
+  await addFromOrigin(page, settings, NAME);
+  const card = settings.getByTestId(`lp-card-${NAME}`);
   await expect(history.getByText(/^✔ add /)).toBeVisible();
 
   // an Apply that is refused
