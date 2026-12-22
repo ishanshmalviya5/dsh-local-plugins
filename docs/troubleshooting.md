@@ -26,7 +26,7 @@ node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all
 ```
 
 ## "The plugin registry cannot be read" / corrupt registry
-Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (everything comes back *not applied*; Apply re-links). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
+Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (a plugin dsh is running comes back *applied*; the rest come back *not applied* and Apply re-links them). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
 
 ## Entries "set aside" (quarantine)
 An entry that failed validation (bad kind/source, or paths outside the places this plugin manages) is kept but never used. The banner says why. Fix the file by hand or delete the entry; repos are untouched either way.

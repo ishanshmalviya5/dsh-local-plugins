@@ -21,7 +21,18 @@ Also swept on every start: temp links/files of dead processes (`*.tmp-<pid>-…`
 
 ## Crash loop (a freshly applied plugin makes dsh restart)
 
-After an Apply the plugin is on *probation*. The first start afterwards runs a 60 s health timer (`LPM_HEALTH_MS`); surviving it ends probation. A second start inside that window without a clean shutdown means the new code crashed dsh:
+After an Apply the plugin is on *probation*. The first start afterwards runs a 60 s health timer (`LPM_HEALTH_MS`); surviving it ends probation. A second start inside that window, when every dsh started since the Apply is gone and one of them did not shut down cleanly, means the new code crashed dsh.
+
+These are not crashes, so nothing is reverted:
+
+* another dsh on the same home is still running (a second window or port), even if the newest one then dies;
+* a dsh of a profile that does not load the plugin (built-in overrides are loaded by every profile);
+* the machine restarted in between (power loss, forced restart);
+* the terminal dsh ran in was closed (SIGHUP), or dsh was stopped with Ctrl-C or SIGTERM.
+
+Force-killing dsh (`kill -9`) inside the window cannot be told apart from a crash, and is treated as one.
+
+For a real crash:
 
 1. your work is saved: uncommitted edits → `git stash` (`lpm rescue …`), committed work → branch `lpm-rescue/<time>`. `local` is never rewritten.
 2. built-in package → the original comes back from `.backup/`. Third-party plugin → the newest upstream release that passes the load check goes live.
@@ -51,7 +62,7 @@ Safe to run any time, safe to repeat. It: tightens folder permissions, adopts re
 | repo missing | no — restore it from a backup or the trash |
 | backups/snapshots belonging to nothing tracked | reported only |
 
-A **corrupt registry** is copied to `registry.json.corrupt-<time>` and rebuilt from the repos (everything comes back *not applied*; Apply re-links). A registry from a **newer** version is refused untouched.
+A **corrupt registry** is copied to `registry.json.corrupt-<time>` and rebuilt from the repos (a plugin dsh is running comes back *applied*, a built-in one with its `.backup/` original; the rest come back *not applied* and Apply re-links them; dependency overrides, the pin and a profile plugin's old version spec are not recovered, so Unlink installs the latest release). A registry from a **newer** version is refused untouched.
 
 ## Rollback
 
