@@ -69,7 +69,6 @@ test('Commit, Apply and Update work after a Deploy features session', async ({ p
   await expect(card.getByTestId('lp-running')).not.toContainText('not applied', { timeout: 60_000 });
   expect(liveFile('later.txt')).toBe('later\n');
 
-  expect(model.blocked, 'dsh tried to reach outside this machine').toEqual([]);
   fixture('git-release', NAME, '1.1.0', 'line from upstream 1.1.0');
   await settings.getByRole('button', { name: 'Check now' }).click();
   await card.getByRole('button', { name: 'Update', exact: true }).click();
@@ -78,6 +77,6 @@ test('Commit, Apply and Update work after a Deploy features session', async ({ p
   await expect(card.getByTestId('lp-running')).not.toContainText('not applied', { timeout: 60_000 });
   expect(liveFile('notes.txt')).toBe('line from upstream 1.1.0\n');
   expect(liveFile('later.txt')).toBe('later\n');
-  // "Check now" also asks npm about npm-origin plugins; the proxy refuses it
+  // Apply asks the npm registry; the proxy refuses it, and nothing else may be tried
   expect(model.blocked.filter((to) => to !== 'registry.npmjs.org:443'), 'dsh tried to reach outside this machine').toEqual([]);
 });
