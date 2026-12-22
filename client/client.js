@@ -688,10 +688,10 @@ function CleanupModal({ run, onClose }) {
     (0, import_react2.createElement)(
       "div",
       { style: { fontSize: 13, lineHeight: 1.6 } },
-      err ? `Could not prepare the preview: ${err}` : !plan ? "Working out what can be removed\u2026" : nothing ? "Nothing to clean up: every snapshot is either live, the rollback target, or within the retention limit." : (0, import_react2.createElement)(
+      err ? `Could not prepare the preview: ${err}` : !plan ? "Working out what can be removed\u2026" : nothing ? "Nothing to clean up: every snapshot is either the running version, the previous one, or within the retention limit. Folders with conflict resolutions are always kept." : (0, import_react2.createElement)(
         "div",
         null,
-        "These deployments are older than the retention limit. The live one and the rollback target are never removed, and any of them can be rebuilt from git:",
+        "These deployments are older than the retention limit. The running and the previous version are never removed, nor are folders with conflict resolutions. Deployments can be rebuilt from git:",
         (0, import_react2.createElement)("ul", { style: { margin: "8px 0 0 18px", padding: 0 } }, plan.snapshots.map((x) => (0, import_react2.createElement)("li", { key: `${x.kind ?? "snapshot"}-${x.name}`, style: c.mono }, `${x.kind === "worktree" ? "(leftover trial merge) " : ""}${x.name} \u2014 ${fmtBytes(x.bytes)}`)))
       )
     )

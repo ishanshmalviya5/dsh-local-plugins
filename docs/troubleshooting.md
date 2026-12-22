@@ -44,7 +44,7 @@ Delete moves the repo to `~/.dsh/local-plugins/.trash/<name>-<time>/`. Move it b
 Not supported: it needs symlinks and POSIX permissions. The plugin refuses to start there with a message. Use macOS, Linux or WSL.
 
 ## Disk space
-**Disk usage** shows repos, snapshots, worktrees, backups and the trash. **Clean up old snapshots…** previews and removes only snapshots beyond the retention limit (`settings.keepSnapshots` in the registry, default 3, or `LPM_KEEP_SNAPSHOTS`); the live one and the rollback target are never removed.
+**Disk usage** shows repos, snapshots, worktrees, backups and the trash. **Clean up old snapshots…** previews and removes only snapshots beyond the retention limit (`settings.keepSnapshots` in the registry, default 3, or `LPM_KEEP_SNAPSHOTS`); the running and the previous version are never removed, at any setting. A trial-merge folder that may hold conflict resolutions (for example after the registry was rebuilt) is kept too; delete it by hand once you no longer need it.
 
 ## Still stuck
 `~/.dsh/local-plugins/logs/operations.jsonl` has one redacted line per operation (id, plugin, status, duration, error code). Include it and the failing operation's log from *Recent operations* (both are redacted). If you also share `registry.json`, first check that no git URL in it has credentials embedded: the file keeps the address exactly as you entered it, because it is needed to fetch.

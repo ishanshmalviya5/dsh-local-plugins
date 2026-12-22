@@ -197,8 +197,8 @@ function CleanupModal({ run, onClose }) {
       h(Button, { variant: 'ghost', onClick: onClose }, 'Cancel'),
       h(Button, { variant: 'primary', disabled: !plan || nothing, onClick: () => { run('cleanup', { execute: true }); onClose(); } }, plan && !nothing ? `Remove ${plan.snapshots.length} (${fmtBytes(plan.bytes)})` : 'Remove')) },
   h('div', { style: { fontSize: 13, lineHeight: 1.6 } },
-    err ? `Could not prepare the preview: ${err}` : !plan ? 'Working out what can be removed…' : nothing ? 'Nothing to clean up: every snapshot is either live, the rollback target, or within the retention limit.'
-      : h('div', null, 'These deployments are older than the retention limit. The live one and the rollback target are never removed, and any of them can be rebuilt from git:',
+    err ? `Could not prepare the preview: ${err}` : !plan ? 'Working out what can be removed…' : nothing ? 'Nothing to clean up: every snapshot is either the running version, the previous one, or within the retention limit. Folders with conflict resolutions are always kept.'
+      : h('div', null, 'These deployments are older than the retention limit. The running and the previous version are never removed, nor are folders with conflict resolutions. Deployments can be rebuilt from git:',
         h('ul', { style: { margin: '8px 0 0 18px', padding: 0 } }, plan.snapshots.map((x) => h('li', { key: `${x.kind ?? 'snapshot'}-${x.name}`, style: c.mono }, `${x.kind === 'worktree' ? '(leftover trial merge) ' : ''}${x.name} — ${fmtBytes(x.bytes)}`))))));
 }
 

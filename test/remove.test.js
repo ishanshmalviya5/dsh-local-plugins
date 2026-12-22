@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeWorld, g } from './helpers.js';
+import { makeWorld, makeTarball, g } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { createOps } from '../lib/ops.js';
 import { adviceFor, failureTitle } from '../lib/messages.js';
@@ -119,6 +119,62 @@ test('cleanup previews first, then removes only snapshots beyond retention (neve
   assert.deepEqual(have().sort(), [shas[4], shas[3]].sort(), 'live (newest) and the rollback target (previous) survive');
   assert.equal((await w.mgr.cleanup({ execute: true }, w.log)).snapshots.length, 0, 'idempotent');
 });
+
+test('at the smallest setting, cleanup keeps the running and the previous version, also after rolling back', async () => {
+  process.env.LPM_KEEP_SNAPSHOTS = '6';
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const shas = [];
+  for (let i = 0; i < 3; i++) { await edit('lpm-npm'); await w.mgr.apply({ name: 'lpm-npm' }, w.log); shas.push(reg().plugins['lpm-npm'].deployedSha); }
+  const have = () => readdirSync(w.env.deployedDir).filter((x) => x.startsWith('lpm-npm@')).map((x) => x.slice(8)).sort();
+  const short = (...xs) => xs.map((x) => x.slice(0, 12)).sort();
+  await w.mgr.apply({ name: 'lpm-npm', ref: shas[0] }, w.log); // running: the oldest folder; previous: the newest
+
+  process.env.LPM_KEEP_SNAPSHOTS = '1';
+  await w.mgr.cleanup({ execute: true }, w.log);
+  assert.deepEqual(have(), short(shas[0], shas[2]));
+});
+
+test('at the smallest setting, Apply and then cleanup keep the version that was running before', async () => {
+  process.env.LPM_KEEP_SNAPSHOTS = '1';
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const shas = [];
+  for (let i = 0; i < 3; i++) { await edit('lpm-npm'); await w.mgr.apply({ name: 'lpm-npm' }, w.log); shas.push(reg().plugins['lpm-npm'].deployedSha.slice(0, 12)); }
+  await w.mgr.cleanup({ execute: true }, w.log);
+  const have = readdirSync(w.env.deployedDir).filter((x) => x.startsWith('lpm-npm@')).map((x) => x.slice(8));
+  assert.deepEqual(have.sort(), [shas[1], shas[2]].sort());
+});
+
+/** An Update that stopped on a conflict, followed by a damaged and rebuilt registry. */
+async function conflictThenRebuild() {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await edit('lpm-npm', 'mine');
+  makeTarball(w.fixtures, 'lpm-npm', '1.2.0', { 'index.js': 'export const line = "theirs";\n' });
+  assert.equal((await w.mgr.update({ name: 'lpm-npm' }, w.log)).status, 'conflict');
+  const work = reg().plugins['lpm-npm'].pending.worktree;
+  writeFileSync(w.env.registryFile, '{oops');
+  return work;
+}
+
+for (const [how, resolve] of [
+  ['edited', () => {}],
+  ['staged', (work) => g(work, 'add', 'index.js')],
+  ['committed', (work) => { g(work, 'add', 'index.js'); g(work, 'commit', '-q', '--no-edit'); }],
+]) {
+  test(`cleanup after a registry rebuild keeps a folder with ${how} conflict resolutions`, async () => {
+    const work = await conflictThenRebuild();
+    writeFileSync(join(work, 'index.js'), 'export const line = "resolved";\n');
+    resolve(work);
+    await w.mgr.repair(w.log);
+    assert.equal(reg().plugins['lpm-npm'].pending, null, 'the rebuild lost the pending update');
+
+    assert.deepEqual((await w.mgr.cleanup({}, w.log)).snapshots, []);
+    await w.mgr.cleanup({ execute: true }, w.log);
+    assert.equal(readFileSync(join(work, 'index.js'), 'utf8'), 'export const line = "resolved";\n');
+    const issue = (await w.mgr.state(null)).issues.find((i) => i.code === 'ORPHAN_WORKTREE');
+    assert.match(issue.message, /conflict resolutions/);
+    assert.match(issue.message, /keeps it/);
+  });
+}
 
 test('operation history lists newest first with titles, durations and advice for failures', async () => {
   const ops = createOps();
