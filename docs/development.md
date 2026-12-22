@@ -20,7 +20,7 @@ Requirements: Node >= 26, `git` and `npm` on `PATH`, macOS or Linux. Tested by t
 |---|---|---|
 | unit / integration | `test/*.test.js` | registry schema + migrations, state machine, journal + recovery, fault injection at every stage, crash loop, rollback/retention, git/npm sources (fake `npm`, local bare repos), overrides, security (tampered registry, hostile tarballs, traversal, permissions), API contract (mock requests), process runner, v0.1 upgrade |
 | end to end | `test/e2e/api-scenarios.mjs` | 18 scenarios over HTTP against a real, isolated dsh on `:3091` (`DSH_HOME=~/.dsh-test/home`) — never your real one |
-| browser (Playwright) | `test/browser/` | `npm run test:browser`: one smoke test in Playwright's Chromium against the latest published dsh, started under a temporary HOME; no retries; screenshots and traces kept under `test/browser/test-results/` on failure. Needs the Chromium from `npx playwright install chromium`. Set `DSH_VERSION` to test another dsh, `DSH_BROWSER_PORT` if 3092 is busy |
+| browser (Playwright) | `test/browser/` | `npm run test:browser`: the latest published dsh is prepared once under a temporary HOME, then every `*.spec.mjs` runs against its own fresh copy (own `DSH_HOME` and port, torn down after the file; the copy is checked for links back to the original). No retries; screenshots and traces kept under `playwright-results/` on failure. Needs the Chromium from `npx playwright install chromium`. Set `DSH_VERSION` to test another dsh, `DSH_BROWSER_PORT` for the first copy's port (later copies use the next ports), `DSH_BROWSER_SPECS` to run a subset |
 | performance | `test/bench.mjs` | see [performance.md](performance.md) |
 
 ### Fault injection

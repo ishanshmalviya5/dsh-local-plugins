@@ -8,5 +8,4 @@ test/e2e/REPORT.md
 test/e2e/api-results.json
 test/e2e/screenshots/
 docs/conversation/
-test/browser/test-results/
-test/browser/playwright-report/
+playwright-results/
