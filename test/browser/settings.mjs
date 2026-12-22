@@ -87,3 +87,13 @@ export async function commit(page, card, name) {
   await page.getByRole('dialog', { name: `Commit ${name}` }).getByRole('button', { name: 'Commit', exact: true }).click();
   await expect(page.getByTestId('lp-op')).toContainText(`✔ commit ${name}`);
 }
+
+export const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+
+// The new agent session shows `texts` in its message box, unsent.
+export async function expectDraft(page, ...texts) {
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
+  const box = page.getByRole('textbox').filter({ hasText: texts[0] });
+  await expect(box).toBeVisible({ timeout: 30_000 });
+  for (const text of texts) await expect(box).toContainText(text);
+}
