@@ -174,10 +174,12 @@ test('feature listing is plugin-scoped and reconstruction drafts describe only s
   await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'session-one' });
   writeFileSync(join(repo, 'index.js'), 'export const line = "one";\n');
   writeFileSync(join(repo, 'feature-one.js'), 'export const one = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
   await mgr.apply({ name: 'lpm-npm' }, w.log);
 
   await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'session-two' });
   writeFileSync(join(repo, 'feature-two.js'), 'export const two = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
   await mgr.apply({ name: 'lpm-npm' }, w.log);
 
   const listed = (await mgr.features({ name: 'lpm-npm' })).features;
@@ -212,6 +214,7 @@ test('feature listing is plugin-scoped and reconstruction drafts describe only s
   const coreRepo = w.env.repoDir(CORE);
   await mgr.recordWorkSession({ name: CORE, sessionId: 'session-other' });
   writeFileSync(join(coreRepo, 'lib', 'other.js'), 'export const other = true;\n');
+  await mgr.commit({ name: CORE }, w.log);
   await mgr.apply({ name: CORE }, w.log);
   const [foreign] = (await mgr.features({ name: CORE })).features;
   assert.ok(foreign);
@@ -293,6 +296,7 @@ test('same-base Work sessions are coalesced into one feature with every session 
   await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'abandoned-session', base });
   await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'real-session', base });
   writeFileSync(join(repo, 'real-feature.js'), 'export const real = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
   await mgr.apply({ name: 'lpm-npm' }, w.log);
 
   const features = (await mgr.features({ name: 'lpm-npm' })).features;
@@ -325,6 +329,7 @@ test('a Work-on-it binding cannot capture a session from another workspace', asy
   const repo = w.env.repoDir('lpm-npm');
   await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'foreign-session' });
   writeFileSync(join(repo, 'safe-change.js'), 'export const safe = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
   await mgr.apply({ name: 'lpm-npm' }, w.log);
 
   const [feature] = (await mgr.features({ name: 'lpm-npm' })).features;

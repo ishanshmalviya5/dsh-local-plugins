@@ -212,6 +212,7 @@ test('operation status stays queryable after failure', async () => {
 test('apply and restore are idempotent: repeating them is a reported no-op', async () => {
   await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
   writeFileSync(join(w.env.repoDir('lpm-npm'), 'index.js'), 'export const line = "x";\n');
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   const a1 = await w.mgr.apply({ name: 'lpm-npm' }, w.log);
   assert.equal(a1.noop, undefined);
   const restartAfterFirst = loadRegistry(w.env.registryFile).restartNeeded;

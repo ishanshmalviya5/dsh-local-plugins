@@ -133,6 +133,7 @@ test('a broken merge cannot go live: the load check blocks it and the live plugi
   await w.mgr.apply({ name: 'lpm-npm' }, w.log);
   const live = (await import('node:fs')).realpathSync(w.env.stableLink('lpm-npm'));
   writeFileSync(join(w.env.repoDir('lpm-npm'), 'index.js'), 'export const = ;\n');
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   await assert.rejects(w.mgr.apply({ name: 'lpm-npm' }, w.log), /load check failed.*index\.js/s);
   assert.equal((await import('node:fs')).realpathSync(w.env.stableLink('lpm-npm')), live);
 
@@ -140,6 +141,7 @@ test('a broken merge cannot go live: the load check blocks it and the live plugi
   const pj = JSON.parse(readFileSync(join(w.env.repoDir('lpm-npm'), 'package.json'), 'utf8'));
   pj.main = 'gone.js';
   writeFileSync(join(w.env.repoDir('lpm-npm'), 'package.json'), JSON.stringify(pj));
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   await assert.rejects(w.mgr.apply({ name: 'lpm-npm' }, w.log), /do not exist/);
 });
 
@@ -183,6 +185,7 @@ test('library install scripts are blocked until allowed; the op records what to 
   const pj = JSON.parse(readFileSync(join(w.env.repoDir('lpm-npm'), 'package.json'), 'utf8'));
   pj.dependencies = { 'evil-dep': `file:${dep}` };
   writeFileSync(join(w.env.repoDir('lpm-npm'), 'package.json'), JSON.stringify(pj));
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   const { createOps } = await import('../lib/ops.js');
   const ops = createOps();
   const op = ops.start('apply', 'lpm-npm', (log) => w.mgr.apply({ name: 'lpm-npm' }, log), { action: 'apply', body: { name: 'lpm-npm' } });
@@ -204,6 +207,7 @@ test('always-allow is tied to the approved publisher', async () => {
   const r = reg();
   r.plugins['lpm-npm'].trustScripts = true;
   r.plugins['lpm-npm'].trustedPublisher = 'alice'; // approved publisher; fixtures report none, i.e. "someone else"
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   saveRegistry(w.env.registryFile, r);
   await assert.rejects(w.mgr.apply({ name: 'lpm-npm' }, w.log), /permission/);
   assert.ok(w.logs.some((l) => /publisher is now unknown \(you allowed alice\)/.test(l)));

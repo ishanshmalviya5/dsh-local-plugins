@@ -88,7 +88,8 @@ test('commit-only rule: uncommitted edits never reach the live snapshot; Apply d
 
   for (const n of [3, 4, 5]) {
     writeFileSync(join(dir, 'lib/index.js'), `export const v = ${n};\n`);
-    await w.mgr.apply({ name: CORE }, w.log); // auto-commits, then deploys
+    await w.mgr.commit({ name: CORE, message: `v${n}` }, w.log);
+    await w.mgr.apply({ name: CORE }, w.log);
   }
   const snaps = readdirSync(w.env.deployedDir).filter((e) => e.startsWith('@deepseek-ai__dsh-fake-core@'));
   assert.equal(snaps.length, 3);
@@ -177,6 +178,7 @@ test('git origin: add new, build on apply; a failing build leaves the live link 
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   pkg.scripts.build = 'node -e "process.exit(3)"';
   writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+  await w.mgr.commit({ name: 'lpm-git' }, w.log);
   await assert.rejects(w.mgr.apply({ name: 'lpm-git', allowScripts: true }, w.log), /exited 3/);
   assert.equal(live('lpm-git'), good);
   assert.match(reg().plugins['lpm-git'].lastError, /exited 3/);
