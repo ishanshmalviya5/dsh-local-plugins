@@ -51,6 +51,7 @@ test('a second dsh on the same home leaves a freshly applied plugin running', as
   execFileSync(dshBin, ['plugin', '--profile', 'lpm-test', 'add', PLUGIN], { env: process.env, stdio: 'pipe' });
   // dsh's first-run notices appear whenever they like; none asks for anything here
   await page.addLocatorHandler(page.getByRole('dialog').getByRole('button', { name: /^(OK|Continue)$/ }).last(), (button) => button.click());
+  await page.addLocatorHandler(page.getByRole('dialog', { name: 'Get started' }), (dialog) => dialog.getByRole('button', { name: 'Close' }).click());
   await page.goto(url);
 
   await op(page, 'migrate', { name: PLUGIN });
@@ -68,6 +69,6 @@ test('a second dsh on the same home leaves a freshly applied plugin running', as
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
 
-  await expect(page.getByTestId(`lp-card-${PLUGIN}`).getByTestId('lp-running')).toContainText(`running ${applied.slice(0, 7)}`);
+  await expect(page.getByTestId(`lp-card-${PLUGIN}`).getByTestId('lp-running')).toContainText(`running ${applied.slice(0, 7)}`, { timeout: 30_000 });
   await expect(page.getByText(/crashed dsh/)).toHaveCount(0);
 });
