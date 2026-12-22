@@ -5,7 +5,9 @@
 // `startup` runs the manager's startup recovery; `entry` loads the plugin's real
 // server entry against a minimal host. Either way it prints "ready" once recovery
 // is done, then stays alive until the test ends it: a line "exit" on stdin is a
-// clean shutdown, "crash" dies without one.
+// clean shutdown, "crash" dies without one. For `entry`, two more end the way dsh
+// does, disposing the plugin first: "fatal" is an uncaught error (exit 1),
+// "interrupt" is Ctrl-C (exit 130).
 //
 // `die` is a plugin killing dsh while startup recovery runs: the process exits the
 // first time recovery lets anything else run.
@@ -42,5 +44,7 @@ if (mode === 'entry') {
 process.stdin.on('data', (d) => {
   if (String(d).startsWith('exit')) { shutdown(); process.exit(0); }
   if (String(d).startsWith('crash')) process.exit(1);
+  if (String(d).startsWith('fatal')) { shutdown(); process.exit(1); }
+  if (String(d).startsWith('interrupt')) { shutdown(); process.exit(130); }
 });
 console.log('ready');
