@@ -5,6 +5,10 @@ export async function openLocalPlugins(page, url) {
   await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('dialog', { name: 'Get started' }).getByRole('button', { name: 'Close' }).click();
 
+  return openSettings(page);
+}
+
+export async function openSettings(page) {
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   const settings = page.getByRole('dialog').filter({ hasText: 'Local Plugins' }).first();
