@@ -178,6 +178,7 @@ test('a plugin with a conflicted update can be unlinked; the half-done resolutio
   assert.equal((await w.mgr.update({ name: 'lpm-npm' }, w.log)).status, 'conflict');
   const { worktree } = reg().plugins['lpm-npm'].pending;
   writeFileSync(join(worktree, 'index.js'), 'export const line = "mine+theirs";\n'); // resolved, not yet finished
+  g(worktree, 'add', 'index.js');
 
   await w.mgr.restore({ name: 'lpm-npm' }, w.log);
 

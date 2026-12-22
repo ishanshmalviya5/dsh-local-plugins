@@ -46,6 +46,7 @@ test('a plugin with a conflicted update can be unlinked, keeping the resolution 
   await expect(conflict).toContainText('notes.txt');
   const resolution = join(home, 'local-plugins', '.work', NAME, 'notes.txt');
   writeFileSync(resolution, 'my line and their line\n');
+  execFileSync('git', ['add', 'notes.txt'], { cwd: join(home, 'local-plugins', '.work', NAME), stdio: 'pipe' });
 
   await card.getByRole('button', { name: 'Unlink (restore original)' }).click();
   await expect(dialog()).toContainText('unfinished update');
