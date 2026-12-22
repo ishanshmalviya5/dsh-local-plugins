@@ -9,12 +9,18 @@ const version = process.env.DSH_BROWSER_DSH_VERSION;
 // (once per copy), then "Get started" (every page load). Both open only after the
 // page has synced its settings, so wait for them by name: an empty page right
 // after goto does not mean there is no dialog. No credentials are entered.
+// A spec file with the fake model has a (fake) key, so its dsh shows the notice
+// only: such a file can call openLocalPlugins once.
 async function dismissOnboarding(page) {
   const notice = page.getByRole('dialog', { name: 'Preview Notice' });
   const getStarted = page.getByRole('dialog', { name: 'Get started' });
-  await expect(notice.or(getStarted)).toBeVisible({ timeout: 30_000 });
-  if (await notice.isVisible()) await notice.getByRole('button', { name: 'Continue' }).click();
-  await getStarted.getByRole('button', { name: 'Close' }).click();
+  if (process.env.DSH_BROWSER_MODEL_PORT) {
+    await notice.getByRole('button', { name: 'Continue' }).click({ timeout: 30_000 });
+  } else {
+    await expect(notice.or(getStarted)).toBeVisible({ timeout: 30_000 });
+    if (await notice.isVisible()) await notice.getByRole('button', { name: 'Continue' }).click();
+    await getStarted.getByRole('button', { name: 'Close' }).click();
+  }
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
