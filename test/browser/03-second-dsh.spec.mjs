@@ -49,9 +49,6 @@ async function startDsh(port) {
 test('a second dsh on the same home leaves a freshly applied plugin running', async ({ page }) => {
   expect(url && home && dshBin, 'run through test/browser/run.mjs').toBeTruthy();
   execFileSync(dshBin, ['plugin', '--profile', 'lpm-test', 'add', PLUGIN], { env: process.env, stdio: 'pipe' });
-  // dsh's first-run notices appear whenever they like; none asks for anything here
-  await page.addLocatorHandler(page.getByRole('dialog').getByRole('button', { name: /^(OK|Continue)$/ }).last(), (button) => button.click());
-  await page.addLocatorHandler(page.getByRole('dialog', { name: 'Get started' }), (dialog) => dialog.getByRole('button', { name: 'Close' }).click());
   await page.goto(url);
 
   await op(page, 'migrate', { name: PLUGIN });
@@ -65,10 +62,13 @@ test('a second dsh on the same home leaves a freshly applied plugin running', as
   const second = await startDsh(port + 1);     // and another one beside it
 
   await page.goto(second);
+  // dsh's two first-run notices; they open one after the other, some seconds after load
+  await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click({ timeout: 30_000 });
+  await page.getByRole('dialog', { name: 'Get started' }).getByRole('button', { name: 'Close' }).click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
 
-  await expect(page.getByTestId(`lp-card-${PLUGIN}`).getByTestId('lp-running')).toContainText(`running ${applied.slice(0, 7)}`, { timeout: 30_000 });
+  await expect(page.getByTestId(`lp-card-${PLUGIN}`).getByTestId('lp-running')).toContainText(`running ${applied.slice(0, 7)}`);
   await expect(page.getByText(/crashed dsh/)).toHaveCount(0);
 });
