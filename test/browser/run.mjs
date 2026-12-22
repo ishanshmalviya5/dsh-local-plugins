@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Browser suite runner: one command, one prepared latest dsh, a fresh copy of it
-// for every spec file (own DSH_HOME and port), one Playwright run per file.
+// Browser suite runner: one command, a prepared dsh per supported version, a
+// fresh copy of it for every spec file (own DSH_HOME and port), one Playwright
+// run per file.
 //
-//   npm run test:browser              latest published @deepseek-ai/dsh
+//   npm run test:browser              dsh 0.2.2-rc.5 and the latest published one
 //   DSH_VERSION=0.3.0 npm run test:browser
+//   DSH_BROWSER_REPEAT=10 npm run test:browser
 //
 // Everything lives under a fresh temporary HOME. The real ~/.dsh and port 3080
 // are refused by test/browser/guard.mjs before anything starts.
@@ -15,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import { assertIsolated } from './guard.mjs';
 import { assertNoReferences, copyPrepared } from './copies.mjs';
+import { repeatCount, versionsToTest } from './options.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HERE = join(REPO, 'test', 'browser');
@@ -23,11 +26,13 @@ const PROFILE = 'lpm-test';
 const realHome = homedir(); // read once, before HOME is replaced; used for the guard and the browser cache
 
 const tmp = mkdtempSync(join(tmpdir(), 'dsh-browser-'));
-const prepRoot = join(tmp, 'prepared', '.dsh-test'); // the prepared dsh: install + profile
-const runsDir = join(tmp, 'runs');                   // one copy per spec file
+const preparedDir = join(tmp, 'prepared');           // one prepared dsh (install + profile) per version
+const runsDir = join(tmp, 'runs');                   // one copy per version and spec file
 const baseEnv = { ...process.env, HOME: tmp };
 delete baseEnv.DSH_HOME;
 delete baseEnv.LPM_NPM_FIXTURES;
+// No model credentials reach the test dsh, so its first-run dialogs are the same on every machine.
+for (const name of Object.keys(baseEnv)) if (name.endsWith('_API_KEY')) delete baseEnv[name];
 if (existsSync(join(realHome, '.npmrc'))) baseEnv.NPM_CONFIG_USERCONFIG = join(realHome, '.npmrc'); // registry settings only
 baseEnv.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH ?? (platform() === 'darwin'
   ? join(realHome, 'Library', 'Caches', 'ms-playwright')
@@ -82,12 +87,12 @@ async function startWeb(home, port, logFile, dshBin) {
   return { child, url: line.split('dsh web: ')[1].trim() };
 }
 
-async function prepare() {
+async function prepare(version) {
+  const prepRoot = join(preparedDir, version, '.dsh-test');
   const npmDir = join(prepRoot, 'npm');
   const home = join(prepRoot, 'home');
   mkdirSync(npmDir, { recursive: true });
   mkdirSync(home, { recursive: true });
-  const version = process.env.DSH_VERSION ?? run('npm', ['view', '@deepseek-ai/dsh', 'version'], { quiet: true }).trim();
   log(`preparing dsh ${version} (install and profile, once per run)`);
   writeFileSync(join(npmDir, 'package.json'), `${JSON.stringify({ name: 'dsh-browser-runtime', private: true, dependencies: { '@deepseek-ai/dsh': version } })}\n`);
   run('npm', ['install', '--no-fund', '--no-audit', '--loglevel=error'], { cwd: npmDir });
@@ -106,7 +111,7 @@ async function prepare() {
   stopChild(child);
   await waitForPortFree(BASE_PORT);
   rmSync(logFile, { force: true });
-  return { npmDir, home, dshBin };
+  return { root: prepRoot, home };
 }
 
 function specFiles() {
@@ -114,22 +119,22 @@ function specFiles() {
   return readdirSync(HERE).filter((f) => f.endsWith('.spec.mjs') && (!only || only.includes(f))).sort();
 }
 
-async function runSpec(file, index) {
+async function runSpec(file, { index, version, prepared, repeat }) {
   const port = BASE_PORT + index;
   if (await portInUse(port)) throw new Error(`port ${port} is already in use; set DSH_BROWSER_PORT to a free base port`);
   const runRoot = join(runsDir, String(index), '.dsh-test');
   const home = join(runRoot, 'home');
   const npmDir = join(runRoot, 'npm');
   const dshBin = join(npmDir, 'node_modules', '.bin', 'dsh');
-  log(`${file}: copy ${index} of the prepared dsh, port ${port}`);
-  const rewritten = copyPrepared(join(prepRoot), runRoot);
+  log(`${file}: copy ${index} of the prepared dsh ${version}, port ${port}`);
+  const rewritten = copyPrepared(prepared.root, runRoot);
   log(`${file}: copy rebased (${rewritten} entries rewritten, no references left to the prepared dsh)`);
   assertIsolated({ port, dshHome: home, realHome, tmpHome: tmp });
 
   run(join(REPO, 'scripts', 'self-deploy.sh'), ['lpm-test', 'HEAD', dshBin], { cwd: REPO, env: envFor(home), quiet: true });
   const logFile = join(runsDir, String(index), 'dsh-web.log');
   const { child, url } = await startWeb(home, port, logFile, dshBin);
-  const leftover = assertNoReferences(runRoot, prepRoot); // after deploy and start: still nothing points at the original
+  const leftover = assertNoReferences(runRoot, prepared.root); // after deploy and start: still nothing points at the original
   if (leftover.length) {
     stopChild(child);
     throw new Error(`copy ${index} points at the prepared dsh after deploy:\n  ${leftover.join('\n  ')}`);
@@ -138,8 +143,10 @@ async function runSpec(file, index) {
   let status;
   try {
     const pw = spawnSync(join(REPO, 'node_modules', '.bin', 'playwright'),
-      ['test', '-c', join(HERE, 'playwright.config.mjs'), '--retries=0', join('test', 'browser', file)],
-      { cwd: REPO, env: envFor(home, { DSH_BROWSER_URL: url, DSH_BROWSER_HOME: home, DSH_BROWSER_DSH_BIN: dshBin }), stdio: 'inherit' });
+      ['test', '-c', join(HERE, 'playwright.config.mjs'), '--retries=0', `--repeat-each=${repeat}`,
+        `--output=${join('playwright-results', version, file)}`, // one folder per run: Playwright empties its output folder
+        join('test', 'browser', file)],
+      { cwd: REPO, env: envFor(home, { DSH_BROWSER_URL: url, DSH_BROWSER_HOME: home, DSH_BROWSER_DSH_BIN: dshBin, DSH_BROWSER_DSH_VERSION: version }), stdio: 'inherit' });
     status = pw.status ?? 1;
   } finally {
     stopChild(child);
@@ -149,25 +156,34 @@ async function runSpec(file, index) {
 }
 
 async function main() {
-  const prepared = await prepare();
+  const repeat = repeatCount(process.env.DSH_BROWSER_REPEAT); // validated before anything starts
+  const latest = process.env.DSH_VERSION ? undefined : run('npm', ['view', '@deepseek-ai/dsh', 'version'], { quiet: true }).trim();
+  const versions = versionsToTest(process.env.DSH_VERSION, latest);
   const files = specFiles();
   if (!files.length) throw new Error('no spec files found in test/browser');
+  if (repeat > 1) log(`each test runs ${repeat} times; any failure fails the run`);
   const results = {};
-  for (let i = 0; i < files.length; i++) {
-    try {
-      results[files[i]] = await runSpec(files[i], i);
-    } catch (err) {
-      console.error(`[browser] ${files[i]}: ${err.message}`);
-      results[files[i]] = 1;
+  let index = 0;
+  for (const version of versions) {
+    const prepared = await prepare(version);
+    for (const file of files) {
+      const key = `dsh ${version} ${file}`;
+      try {
+        results[key] = await runSpec(file, { index: index++, version, prepared, repeat });
+      } catch (err) {
+        console.error(`[browser] ${key}: ${err.message}`);
+        results[key] = 1;
+      }
     }
+    // the prepared original must still be untouched by the runs
+    const pkgPath = join(prepared.home, 'profiles', PROFILE, 'package.json');
+    const pkg = existsSync(pkgPath) ? JSON.parse(readFileSync(pkgPath, 'utf8')) : {};
+    if (Object.keys(pkg.dependencies ?? {}).includes('dsh-jev-decide')) {
+      throw new Error('the prepared dsh was changed by a test run');
+    }
+    log(`prepared dsh ${version} unchanged by the runs`);
   }
-  // the prepared original must still be untouched by the runs
-  const pkgPath = join(prepared.home, 'profiles', PROFILE, 'package.json');
-  const pkg = existsSync(pkgPath) ? JSON.parse(readFileSync(pkgPath, 'utf8')) : {};
-  if (Object.keys(pkg.dependencies ?? {}).includes('dsh-jev-decide')) {
-    throw new Error('the prepared dsh was changed by a test run');
-  }
-  log('prepared dsh unchanged by the runs');
+  for (const [key, status] of Object.entries(results)) log(`${status === 0 ? 'ok  ' : 'FAIL'} ${key}`);
   return results;
 }
 
