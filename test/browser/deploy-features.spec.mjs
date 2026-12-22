@@ -1,40 +1,82 @@
-// Work committed during a Work on it session is offered by Deploy features after
-// Apply, which opens a session with an unsent prompt and deploys nothing. Whether
-// the Work on it prompt itself appears is work-on-it.spec.mjs's subject.
+// After a Deploy features session my repo is on its normal branch, so Commit,
+// Apply and Update still work from the screen. The local fake model receives the
+// session's prompt; the test then plays the agent and runs its git commands.
 import { test, expect } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLocalPlugins, openSettings } from './settings.mjs';
-import { addFixture, expectDraft, git, NAME } from './drafts.mjs';
+import { FAKE_REPLY, startFakeModel, userText } from './fake-model.mjs';
+import { addFromOrigin, commit, fixture, openLocalPlugins, openSettings } from './settings.mjs';
+import { followFeatureDraft } from '../fixtures/follow-draft.mjs';
 
 const home = process.env.DSH_BROWSER_HOME;
+const NAME = 'lpm-fake-git';
 
-test('Deploy features offers applied session work and leaves an unsent prompt', async ({ page }) => {
-  expect(home, 'run through test/browser/run.mjs').toBeTruthy();
-  await openLocalPlugins(page);
-  const card = await addFixture(page);
+let model;
+test.beforeAll(async () => {
+  model = await startFakeModel({ port: Number(process.env.DSH_BROWSER_MODEL_PORT) });
+});
+test.afterAll(async () => {
+  await model?.close();
+});
+
+test('Commit, Apply and Update work after a Deploy features session', async ({ page }) => {
+  test.setTimeout(300_000);
+  expect(home && process.env.DSH_BROWSER_MODEL_PORT, 'run through test/browser/run.mjs').toBeTruthy();
+  fixture('init');
   const repo = join(home, 'local-plugins', NAME);
-  await card.getByRole('button', { name: 'Apply', exact: true }).click();
-  await expect(card.getByTestId('lp-running')).toBeVisible({ timeout: 60_000 });
+  const liveFile = (file) => readFileSync(join(home, 'local-plugins', '.deployed', NAME, file), 'utf8');
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+  const panel = page.getByTestId('lp-op');
 
+  let settings = await openLocalPlugins(page);
+  let card = settings.getByTestId(`lp-card-${NAME}`);
+  await addFromOrigin(page, settings, NAME);
+
+  // a captured feature: a Work on it session, then a commit that is applied
   await card.getByRole('button', { name: 'Work on it' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 }); // Settings closes once the session is recorded
-  await openSettings(page);
-  await expect(card.getByTestId('lp-work-session')).toContainText('A Work on it capture is pending', { timeout: 30_000 }); // the screen polls every 15 s
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
+  // the prompt may or may not be filled in (#16): replace it either way
+  await page.getByRole('textbox').last().fill('Add my feature.');
+  await page.getByRole('button', { name: /^Send/ }).click();
+  await expect(page.getByRole('paragraph').filter({ hasText: FAKE_REPLY })).toBeVisible({ timeout: 60_000 });
+  settings = await openSettings(page);
+  card = settings.getByTestId(`lp-card-${NAME}`);
+  writeFileSync(join(repo, 'feature.txt'), 'my feature\n');
+  await commit(page, card, NAME);
+  await card.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(panel).toContainText(`✔ apply ${NAME}`, { timeout: 60_000 });
 
-  // what the agent would have done, committed by hand
-  writeFileSync(join(repo, 'notes.txt'), 'a new feature\n');
-  git(repo, 'commit', '-q', '-am', 'Add a notes feature');
-  await card.getByRole('button', { name: 'Apply latest commit' }).click({ timeout: 30_000 });
-  await expect(card.getByTestId('lp-work-session')).toHaveCount(0, { timeout: 60_000 });
-
+  // the Deploy features session
   await card.getByRole('button', { name: 'Deploy features…' }).click();
-  const features = page.getByRole('dialog', { name: `Deploy features of ${NAME}` });
-  await expect(features.getByTestId('lp-feature-no-deploy')).toContainText('This does not deploy anything');
-  await features.getByRole('checkbox', { name: /^Select feature Add a notes feature/ }).check();
-  const head = git(repo, 'rev-parse', 'local');
-  await features.getByRole('button', { name: 'Open selected features in Creator mode' }).click();
-  await expectDraft(page, `Reconstruct the selected features of the local dsh plugin \`${NAME}\``, 'Add a notes feature');
-  expect(git(repo, 'rev-parse', 'local')).toBe(head);
-  expect(git(repo, 'branch', '--show-current')).toBe('local');
+  const picker = page.getByRole('dialog', { name: `Deploy features of ${NAME}` });
+  await picker.getByRole('checkbox').check();
+  await picker.getByRole('button', { name: 'Open selected features in Creator mode' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole('textbox').filter({ hasText: 'Reconstruct the selected features' })).toBeVisible({ timeout: 30_000 });
+  const asked = model.requests.length;
+  await page.getByRole('button', { name: /^Send/ }).click();
+  const prompt = () => model.requests.slice(asked).filter((r) => r.tools?.length).map(userText).find((t) => t.includes('Reconstruct the selected features'));
+  await expect.poll(() => Boolean(prompt()), { timeout: 60_000 }).toBe(true);
+  followFeatureDraft(prompt(), repo);
+  expect(git('branch', '--show-current')).toBe('local');
+
+  settings = await openSettings(page);
+  card = settings.getByTestId(`lp-card-${NAME}`);
+  writeFileSync(join(repo, 'later.txt'), 'later\n');
+  await commit(page, card, NAME);
+  await card.getByRole('button', { name: 'Apply latest commit' }).click();
+  await expect(card.getByTestId('lp-running')).not.toContainText('not applied', { timeout: 60_000 });
+  expect(liveFile('later.txt')).toBe('later\n');
+
+  fixture('git-release', NAME, '1.1.0', 'line from upstream 1.1.0');
+  await settings.getByRole('button', { name: 'Check now' }).click();
+  await card.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(panel).toContainText(`✔ update ${NAME}`, { timeout: 60_000 });
+  await card.getByRole('button', { name: 'Apply latest commit' }).click();
+  await expect(card.getByTestId('lp-running')).not.toContainText('not applied', { timeout: 60_000 });
+  expect(liveFile('notes.txt')).toBe('line from upstream 1.1.0\n');
+  expect(liveFile('later.txt')).toBe('later\n');
+  // Apply asks the npm registry; the proxy refuses it, and nothing else may be tried
+  expect(model.blocked.filter((to) => to !== 'registry.npmjs.org:443'), 'dsh tried to reach outside this machine').toEqual([]);
 });

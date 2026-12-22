@@ -1,6 +1,9 @@
-// Screen steps shared by the browser specs: open Settings -> Local Plugins and
-// add an installed plugin.
+// Steps shared by the browser specs: open Settings -> Local Plugins, add a
+// plugin, commit, and drive the fixture plugins.
 import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const url = process.env.DSH_BROWSER_URL;
 const version = process.env.DSH_BROWSER_DSH_VERSION;
@@ -9,12 +12,18 @@ const version = process.env.DSH_BROWSER_DSH_VERSION;
 // (once per copy), then "Get started" (every page load). Both open only after the
 // page has synced its settings, so wait for them by name: an empty page right
 // after goto does not mean there is no dialog. No credentials are entered.
+// A spec file with the fake model has a (fake) key, so its dsh shows the notice
+// only: such a file can call openLocalPlugins once.
 async function dismissOnboarding(page) {
   const notice = page.getByRole('dialog', { name: 'Preview Notice' });
   const getStarted = page.getByRole('dialog', { name: 'Get started' });
-  await expect(notice.or(getStarted)).toBeVisible({ timeout: 30_000 });
-  if (await notice.isVisible()) await notice.getByRole('button', { name: 'Continue' }).click();
-  await getStarted.getByRole('button', { name: 'Close' }).click();
+  if (process.env.DSH_BROWSER_MODEL_PORT) {
+    await notice.getByRole('button', { name: 'Continue' }).click({ timeout: 30_000 });
+  } else {
+    await expect(notice.or(getStarted)).toBeVisible({ timeout: 30_000 });
+    if (await notice.isVisible()) await notice.getByRole('button', { name: 'Continue' }).click();
+    await getStarted.getByRole('button', { name: 'Close' }).click();
+  }
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
@@ -54,4 +63,27 @@ export async function migrate(page, settings, name) {
   const add = page.getByRole('dialog').last();
   await add.getByTestId(`lp-pick-${name}`).click();
   await add.getByRole('button', { name: 'Migrate to local' }).click();
+}
+
+// The fixture plugins of test/fixtures/make.mjs, kept beside this file's own dsh home.
+const fixtures = () => join(process.env.DSH_BROWSER_HOME, '..', 'fixtures');
+
+export const fixture = (...args) => execFileSync(process.execPath, [fileURLToPath(new URL('../fixtures/make.mjs', import.meta.url)), ...args], {
+  env: { ...process.env, LPM_FIXTURE_ROOT: fixtures() }, stdio: 'pipe',
+});
+
+// "+ Add" → "New from origin" with one of the git fixtures.
+export async function addFromOrigin(page, settings, name) {
+  await settings.getByRole('button', { name: '+ Add' }).click();
+  await page.getByRole('button', { name: 'New from origin' }).click();
+  await page.getByTestId('lp-add-input').fill(`file://${join(fixtures(), 'git', `${name}.git`)}`);
+  await page.getByRole('button', { name: 'Add locally' }).click();
+  await expect(settings.getByTestId(`lp-card-${name}`)).toBeVisible({ timeout: 30_000 });
+}
+
+// The card's Commit button and its dialog.
+export async function commit(page, card, name) {
+  await card.getByRole('button', { name: 'Commit', exact: true }).click();
+  await page.getByRole('dialog', { name: `Commit ${name}` }).getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect(page.getByTestId('lp-op')).toContainText(`✔ commit ${name}`);
 }
