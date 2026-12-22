@@ -4,6 +4,9 @@
 
 ### Fixed
 - A healthy plugin is no longer reverted because a second dsh started on the same home, because a dsh of another profile started, because the machine restarted, or because dsh's terminal was closed, within 60 s of a start after Apply.
+- A partly failed **Apply** now records what dsh will actually load. If it failed after switching to the new commit, the card shows **Applied** with that commit (so **Unlink** works and **Delete** is refused); a built-in package the Apply had moved aside is put back.
+- **Migrate keeps hand edits for git-origin plugins too.** Edits made to the installed copy are committed onto `local`; publishing differences (files a package does not ship, a rewritten `package.json`) are not mistaken for edits when the published copy can be fetched.
+- A real installed folder is copied to `.backup/` before Apply, Reapply all, Unlink or a crash revert replaces it, and a new backup of a built-in package no longer overwrites an earlier one.
 
 ### Added
 - Verified compatibility with the current npm `latest` dsh release, **0.2.2-rc.5**, and its Cordis **4.1.0** runtime. The isolated live suite passes all 18 scenarios.

@@ -20,6 +20,8 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HERE = join(REPO, 'test', 'browser');
 const BASE_PORT = Number(process.env.DSH_BROWSER_PORT ?? 3092);
 const PROFILE = 'lpm-test';
+// Extra environment for one spec file's dsh web (fault injection, see lib/txn.js).
+const SERVER_ENV = { 'failed-apply.spec.mjs': { LPM_FAIL_AT: 'linked' } };
 const realHome = homedir(); // read once, before HOME is replaced; used for the guard and the browser cache
 
 const tmp = mkdtempSync(join(tmpdir(), 'dsh-browser-'));
@@ -73,10 +75,10 @@ function run(cmd, args, { cwd = tmp, env = baseEnv, quiet = false } = {}) {
 }
 
 // Start dsh web for one home on one port; resolves to the token URL (never printed).
-async function startWeb(home, port, logFile, dshBin) {
+async function startWeb(home, port, logFile, dshBin, extraEnv) {
   writeFileSync(logFile, '');
   const child = spawn(dshBin, ['--profile', PROFILE, '--port', String(port), '--no-open'],
-    { cwd: dirname(home), env: envFor(home), detached: true, stdio: ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] });
+    { cwd: dirname(home), env: envFor(home, extraEnv), detached: true, stdio: ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] });
   children.push(child);
   const line = await waitForLine(logFile, 'dsh web: http', 60_000);
   return { child, url: line.split('dsh web: ')[1].trim() };
@@ -128,7 +130,7 @@ async function runSpec(file, index) {
 
   run(join(REPO, 'scripts', 'self-deploy.sh'), ['lpm-test', 'HEAD', dshBin], { cwd: REPO, env: envFor(home), quiet: true });
   const logFile = join(runsDir, String(index), 'dsh-web.log');
-  const { child, url } = await startWeb(home, port, logFile, dshBin);
+  const { child, url } = await startWeb(home, port, logFile, dshBin, SERVER_ENV[file]);
   const leftover = assertNoReferences(runRoot, prepRoot); // after deploy and start: still nothing points at the original
   if (leftover.length) {
     stopChild(child);
