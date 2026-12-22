@@ -3,12 +3,12 @@ import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openLocalPlugins } from './settings.mjs';
-import { NAME, addFromOrigin, createOrigin, git, installed, repo } from './features.mjs';
+import { NAME, addPlugin, createOrigin, git, installed, repo } from './features.mjs';
 
 test('Commit records the edits without changing what dsh runs', async ({ page }) => {
   createOrigin();
-  await openLocalPlugins(page);
-  const card = await addFromOrigin(page);
+  const settings = await openLocalPlugins(page);
+  const card = await addPlugin(page, settings);
   await card.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(card.getByTestId('lp-running')).toBeVisible({ timeout: 60_000 });
   const running = git(repo(), 'rev-parse', 'HEAD').slice(0, 12);

@@ -3,12 +3,12 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openLocalPlugins } from './settings.mjs';
-import { addFromOrigin, createOrigin, git, repo, spec } from './features.mjs';
+import { addPlugin, createOrigin, git, repo, spec } from './features.mjs';
 
 test('Add from a git origin creates a local repo and leaves dsh unchanged', async ({ page }) => {
   createOrigin();
-  await openLocalPlugins(page);
-  const card = await addFromOrigin(page);
+  const settings = await openLocalPlugins(page);
+  const card = await addPlugin(page, settings);
 
   await expect(card.getByText('Not applied', { exact: true })).toBeVisible();
   await expect(card.getByRole('button', { name: 'Apply', exact: true })).toBeVisible();

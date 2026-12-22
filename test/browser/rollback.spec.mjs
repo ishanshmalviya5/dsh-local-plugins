@@ -1,12 +1,12 @@
 // Rollback ("Deploy exact commit…"): an older commit goes live again and the newer one is kept.
 import { test, expect } from '@playwright/test';
 import { openLocalPlugins } from './settings.mjs';
-import { NAME, STOCK, addFromOrigin, commitEdit, createOrigin, expectRunning, git, installed, repo } from './features.mjs';
+import { NAME, STOCK, addPlugin, commitEdit, createOrigin, expectRunning, git, installed, repo } from './features.mjs';
 
 test('Deploy exact commit rolls dsh back to an earlier commit', async ({ page, browser }) => {
   createOrigin();
-  await openLocalPlugins(page);
-  const card = await addFromOrigin(page);
+  const settings = await openLocalPlugins(page);
+  const card = await addPlugin(page, settings);
   const first = git(repo(), 'rev-parse', 'HEAD').slice(0, 12);
   await card.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(card.getByTestId('lp-running')).toContainText(`running ${first}`, { timeout: 60_000 });

@@ -5,8 +5,7 @@ import { expect } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { dismissOnboarding } from './settings.mjs';
+import { addFromOrigin, dismissOnboarding, fixture } from './settings.mjs';
 import { stopGroup } from './stop.mjs';
 
 const url = process.env.DSH_BROWSER_URL;
@@ -20,7 +19,7 @@ export const EDITED = `${NAME} 1.0.0 is live, with my edit`;
 const fixtures = () => join(home, '..', 'fixtures'); // beside this file's own dsh home
 const profile = () => join(home, 'profiles', 'lpm-test');
 export const repo = () => join(home, 'local-plugins', NAME);
-const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, LPM_FIXTURE_ROOT: fixtures() } });
+const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: 'pipe' });
 export const git = (cwd, ...args) => sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], cwd).trim();
 
 // What dsh is set up to load: the profile's dependency spec, and the text of the installed code.
@@ -30,7 +29,7 @@ export const installed = () => readFileSync(join(profile(), 'node_modules', NAME
 // The fixture's bare git origin (and its working copy), made for this file.
 export function createOrigin() {
   expect(url && home && dshBin, 'run through test/browser/run.mjs').toBeTruthy();
-  sh(process.execPath, [fileURLToPath(new URL('../fixtures/make.mjs', import.meta.url)), 'init']);
+  fixture('init');
 }
 
 // The origin, plus the plugin installed in this dsh from a tarball of it.
@@ -47,14 +46,10 @@ export function installInDsh() {
   sh(dshBin, ['plugin', '--profile', 'lpm-test', 'add', `file:${join(fixtures(), `${NAME}-1.0.0.tgz`)}`], fixtures());
 }
 
-export async function addFromOrigin(page) {
-  await page.getByTestId('lp-section').getByRole('button', { name: '+ Add' }).click();
-  await page.getByRole('button', { name: 'New from origin' }).click();
-  await page.getByTestId('lp-add-input').fill(`file://${join(fixtures(), 'git', `${NAME}.git`)}`);
-  await page.getByRole('button', { name: 'Add locally' }).click();
-  const card = page.getByTestId(`lp-card-${NAME}`);
-  await expect(card).toBeVisible({ timeout: 60_000 });
-  return card;
+// Add the fixture from its git origin; returns its card.
+export async function addPlugin(page, settings) {
+  await addFromOrigin(page, settings, NAME);
+  return page.getByTestId(`lp-card-${NAME}`);
 }
 
 // Commit a change to the plugin's screen text in the local repo; returns the commit.

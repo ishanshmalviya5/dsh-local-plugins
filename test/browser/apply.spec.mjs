@@ -1,12 +1,12 @@
 // Apply: the card shows the Running version, and a restarted dsh runs that commit.
 import { test, expect } from '@playwright/test';
 import { openLocalPlugins } from './settings.mjs';
-import { NAME, EDITED, addFromOrigin, commitEdit, createOrigin, expectRunning, installed, spec } from './features.mjs';
+import { NAME, EDITED, addPlugin, commitEdit, createOrigin, expectRunning, installed, spec } from './features.mjs';
 
 test('Apply makes dsh run the committed code', async ({ page, browser }) => {
   createOrigin();
-  await openLocalPlugins(page);
-  const card = await addFromOrigin(page);
+  const settings = await openLocalPlugins(page);
+  const card = await addPlugin(page, settings);
   const sha = commitEdit();
 
   await card.getByRole('button', { name: 'Apply', exact: true }).click();

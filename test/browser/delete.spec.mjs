@@ -3,14 +3,14 @@ import { test, expect } from '@playwright/test';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openLocalPlugins } from './settings.mjs';
-import { NAME, addFromOrigin, commitEdit, createOrigin, git, repo, spec } from './features.mjs';
+import { NAME, addPlugin, commitEdit, createOrigin, git, repo, spec } from './features.mjs';
 
 const trash = () => join(repo(), '..', '.trash');
 
 test('Delete removes the card and moves the repo, with its commits, to the trash', async ({ page }) => {
   createOrigin();
-  await openLocalPlugins(page);
-  const card = await addFromOrigin(page);
+  const settings = await openLocalPlugins(page);
+  const card = await addPlugin(page, settings);
   const sha = commitEdit();
 
   await card.getByTestId(`lp-delete-${NAME}`).click();
