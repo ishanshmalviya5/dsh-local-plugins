@@ -9,7 +9,7 @@ const version = process.env.DSH_BROWSER_DSH_VERSION;
 // (once per copy), then "Get started" (every page load). Both open only after the
 // page has synced its settings, so wait for them by name: an empty page right
 // after goto does not mean there is no dialog. No credentials are entered.
-async function dismissOnboarding(page) {
+export async function dismissOnboarding(page) {
   const notice = page.getByRole('dialog', { name: 'Preview Notice' });
   const getStarted = page.getByRole('dialog', { name: 'Get started' });
   await expect(notice.or(getStarted)).toBeVisible({ timeout: 30_000 });
