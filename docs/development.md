@@ -8,6 +8,7 @@ npm test               # unit + integration tests (node:test, temp dirs, no dsh,
 npm run check:package  # pack the tarball, inspect it, install it into an empty project and use it
 npm run check          # lint + test + check:package
 npm run test:e2e       # scenarios against an isolated live dsh (see below)
+npm run test:browser   # Playwright smoke test against a fresh, isolated latest dsh (temporary HOME, port 3092)
 npm run bench          # performance numbers (docs/performance.md)
 ```
 
@@ -19,6 +20,7 @@ Requirements: Node >= 26, `git` and `npm` on `PATH`, macOS or Linux. Tested by t
 |---|---|---|
 | unit / integration | `test/*.test.js` | registry schema + migrations, state machine, journal + recovery, fault injection at every stage, crash loop, rollback/retention, git/npm sources (fake `npm`, local bare repos), overrides, security (tampered registry, hostile tarballs, traversal, permissions), API contract (mock requests), process runner, v0.1 upgrade |
 | end to end | `test/e2e/api-scenarios.mjs` | 18 scenarios over HTTP against a real, isolated dsh on `:3091` (`DSH_HOME=~/.dsh-test/home`) — never your real one |
+| browser (Playwright) | `test/browser/` | `npm run test:browser`: one smoke test in Playwright's Chromium against the latest published dsh, started under a temporary HOME; no retries; screenshots and traces kept under `test/browser/test-results/` on failure. Needs the Chromium from `npx playwright install chromium`. Set `DSH_VERSION` to test another dsh, `DSH_BROWSER_PORT` if 3092 is busy |
 | performance | `test/bench.mjs` | see [performance.md](performance.md) |
 
 ### Fault injection
