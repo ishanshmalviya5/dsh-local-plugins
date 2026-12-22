@@ -81,4 +81,4 @@ Origins: npm (`name`, `name@1.2.3`, `name@tag`), git (newest stable release tag;
 
 ## dsh upgrades
 
-A new dsh install resets symlinks inside it. At every start the manager compares the dsh version and checks every applied plugin's link; affected plugins become **Link lost** / **Reapply required** and the registry never claims they are active. *Reapply all* checks origins, merges clean updates and re-links; one failing plugin never blocks the others, and it is safe to run repeatedly.
+A new dsh install resets symlinks inside it. At every start the manager compares the dsh version and checks every applied plugin's link; affected plugins become **Link lost** / **Reapply required** and the registry never claims they are active. *Reapply all* switches each one back to its Running version (ADR 0002): no origin check, merge or commit. A built-in plugin whose Running version was applied on another dsh version is left stock and reported (interim rule, ADR 0003). One failing plugin never blocks the others, but the operation then fails, that plugin stays Link lost and the banner stays. It is safe to run repeatedly.
