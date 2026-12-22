@@ -115,7 +115,11 @@ test('agent drafts treat upstream text as data and flatten hostile file names', 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const UNDO = fileURLToPath(new URL('../scripts/undo.mjs', import.meta.url));
-const undo = (...args) => execFileSync(process.execPath, [UNDO, '--home', w.dshHome, '--dsh-root', w.dshRoot, ...args], { encoding: 'utf8' });
+// HOME is always the temporary world, so a bug in the script cannot reach the real ~/.dsh.
+const runUndo = (script, args, env = {}) => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, HOME: w.base, ...env } });
+const undo = (...args) => runUndo(UNDO, ['--home', w.dshHome, '--dsh-root', w.dshRoot, ...args]);
+// The path README, docs/recovery.md and docs/troubleshooting.md give, below the dsh home.
+const documented = () => join(w.dshHome, 'local-plugins', '.undo', 'scripts', 'undo.mjs');
 
 test('emergency undo restores originals without dsh running', async () => {
   await w.mgr.migrate({ name: CORE }, w.log);
@@ -126,6 +130,41 @@ test('emergency undo restores originals without dsh running', async () => {
   assert.ok(!lstatSync(corePath()).isSymbolicLink(), 'original folder is back');
   assert.match(readFileSync(join(corePath(), 'lib/index.js'), 'utf8'), /hand edit/);
   assert.match(undo('--list'), /nothing is applied/);
+});
+
+test('the documented emergency command exists after a normal install, and works', async () => {
+  await w.mgr.startup(w.log); // all a normal install does: dsh loads the plugin
+  await w.mgr.migrate({ name: CORE }, w.log);
+  await w.mgr.apply({ name: CORE }, w.log);
+  assert.ok(existsSync(documented()), 'the command path exists');
+  assert.match(runUndo(documented(), ['--home', w.dshHome, '--dsh-root', w.dshRoot, '--all']), /done/);
+  assert.ok(!lstatSync(corePath()).isSymbolicLink(), 'original folder is back');
+});
+
+test('--home changes only that home, whatever DSH_HOME and HOME say', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  const other = join(w.base, 'other-home');
+  const otherPj = join(other, 'profiles', 'web', 'package.json');
+  const defaultPj = join(w.base, '.dsh', 'profiles', 'web', 'package.json');
+  const stock = '{"name":"p","private":true,"dependencies":{}}';
+  for (const pj of [otherPj, defaultPj]) { mkdirSync(join(pj, '..'), { recursive: true }); writeFileSync(pj, stock); }
+  const profilePj = join(w.profileDir, 'package.json');
+
+  runUndo(UNDO, ['--home', w.dshHome, '--dsh-root', w.dshRoot, '--all'], { DSH_HOME: other });
+
+  assert.equal(JSON.parse(readFileSync(profilePj, 'utf8')).dependencies['lpm-npm'], '^1.0.0', 'the given home is restored');
+  assert.equal(readFileSync(otherPj, 'utf8'), stock, 'DSH_HOME is untouched');
+  assert.equal(readFileSync(defaultPj, 'utf8'), stock, '~/.dsh is untouched');
+});
+
+test('the emergency undo refuses options it would otherwise ignore and act on the default home', async () => {
+  await w.mgr.migrate({ name: CORE }, w.log);
+  await w.mgr.apply({ name: CORE }, w.log);
+  for (const args of [[`--home=${w.dshHome}`, '--all'], ['--all', '--home'], ['--hmoe', w.dshHome, '--all']]) {
+    assert.throws(() => runUndo(UNDO, ['--dsh-root', w.dshRoot, ...args], { DSH_HOME: w.dshHome }), /nothing was changed/, args.join(' '));
+  }
+  assert.ok(lstatSync(corePath()).isSymbolicLink(), 'still applied');
 });
 
 test('a broken merge cannot go live: the load check blocks it and the live plugin stays', async () => {
