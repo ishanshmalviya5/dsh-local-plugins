@@ -18,20 +18,30 @@ async function dismissOnboarding(page) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
+// The plugin does not load on dsh 0.2. Call this right before the first step that
+// needs it, so that a broken harness still fails the run. Every caller reports an
+// error once the plugin loads on 0.2: then delete this function.
+export function expectFailureOn02() {
+  expect(version, 'run through test/browser/run.mjs').toBeTruthy();
+  test.fail(version.startsWith('0.2.'), 'the plugin does not load on dsh 0.2: https://github.com/ishanshmalviya5/dsh-local-plugins/issues/15');
+}
+
 // Open dsh web and go to Settings -> Local Plugins. Returns the Settings dialog
-// once the page has loaded its data.
-export async function openLocalPlugins(page) {
-  expect(url && version, 'run through test/browser/run.mjs').toBeTruthy();
-  await page.goto(url);
+// once the page has loaded its data. `target` is another dsh web than this file's.
+export async function openLocalPlugins(page, target = url) {
+  expect(target, 'run through test/browser/run.mjs').toBeTruthy();
+  await page.goto(target);
   await dismissOnboarding(page);
+  return openSettings(page);
+}
+
+// The same, from a dsh web page that is already open with no dialog on it.
+export async function openSettings(page) {
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 
-  // Expected failure from here on only, so a broken harness still fails the run.
-  // Every caller reports an error once the page loads on 0.2: then delete this line.
-  test.fail(version.startsWith('0.2.'), 'the plugin does not load on dsh 0.2: https://github.com/ishanshmalviya5/dsh-local-plugins/issues/15');
-
+  expectFailureOn02();
   await page.getByRole('dialog').getByRole('button', { name: 'Local Plugins', exact: true }).click();
   const section = page.getByTestId('lp-section');
   await expect(section.or(page.getByText(/^Could not load:/))).toBeVisible({ timeout: 30_000 });

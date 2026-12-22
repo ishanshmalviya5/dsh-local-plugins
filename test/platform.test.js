@@ -32,6 +32,7 @@ test('permission failures are explained, other errors pass through untouched', (
 test('an unwritable deployments folder: Apply fails with a readable error and the live plugin is untouched', { skip: process.getuid?.() === 0 }, async () => {
   await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
   writeFileSync(join(w.env.repoDir('lpm-npm'), 'index.js'), 'export const v = 1;\n');
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   await w.mgr.apply({ name: 'lpm-npm' }, w.log);
   const live = realpathSync(w.env.stableLink('lpm-npm'));
   writeFileSync(join(w.env.repoDir('lpm-npm'), 'index.js'), 'export const v = 2;\n');

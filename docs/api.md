@@ -65,7 +65,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `delete` | `{ name, confirmName }` | Stop tracking a plugin: its repo moves to `.trash/`. Needs the exact name typed back; refused while applied (`NOT_UNLINKED`) or mid-update. |
 | `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the live one or the rollback target. |
 | `repair` | — | Recover interrupted operations, sweep stale files, reconcile registry ↔ disk ↔ git. Safe to repeat. |
-| `reapplyAll` | — | After a dsh upgrade: check, merge clean updates, re-link. |
+| `reapplyAll` | — | After a reinstall or upgrade of dsh: re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
 
 ## Plugin states and what is allowed
 
@@ -80,6 +80,7 @@ An action that is not legal in the current state is refused with `409 INVALID_ST
 | `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `BODY_TOO_LARGE`, `INVALID_INPUT` | 404 / 405 / 415 / 413 / 400 | malformed request |
 | `BUSY` | 409 | another operation is running (`details.running`) |
 | `INVALID_STATE_*` | 409 | not legal in this state |
+| `UNCOMMITTED_EDITS` | 409 | `apply` (without `ref`), `update`, `setDep`, `applyDep` and a `finish` that would overwrite them never commit your files; the message lists them |
 | `NEEDS_PERMISSION` | 409 | scripts need your approval (`details.needsTrust[]`); retry with `allowScripts` or `alwaysAllow` |
 | `PACKAGE_RENAMED`, `INCOMPATIBLE_MANIFEST`, `BAD_PACKAGE` | 409 / 409 / 400 | the package itself is unusable (nothing changed) |
 | `GIT_REF_NOT_FOUND`, `GIT_TAG_DELETED`, `GIT_BRANCH_DELETED`, `ORIGIN_UNREACHABLE` | 400 / — | git origin problems (recorded on the plugin's `update.error`) |

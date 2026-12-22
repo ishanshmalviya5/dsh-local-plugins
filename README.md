@@ -18,7 +18,7 @@
 | **Let an AI agent change a plugin safely** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; it can't switch anything on — only you can |
 | **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
 | **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
-| **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Your customizations are switched back on |
+| **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Each plugin's running version is switched back on; built-in ones stay stock if the dsh version changed |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
 | **See what you changed versus the original** | look at the card | "3 files changed vs original", and what is running right now |
 | **Stop customizing a plugin** | **Unlink**, then **Delete…** if you like | The original is back; your work is kept in a trash folder you can restore |
@@ -43,7 +43,7 @@ You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compat
 
 1. **+ Add → Migrate** and pick a plugin you already use. Anything you had already changed by hand is kept as your starting point.
 2. Make your change — edit the files in `~/.dsh/local-plugins/<plugin>`, or press **Work on it** to have an AI agent do it with you.
-3. **Commit**, then **Apply**, then restart dsh web.
+3. **Commit**, then **Apply**, then restart dsh web. Apply, **Update** and **Dependency overrides** never commit for you: with uncommitted edits they stop, name the files and offer **Commit**.
 
 That's the whole loop. Nothing changes in dsh until you click **Apply**, and if the new version can't be built or doesn't pass the checks, the old one simply keeps running.
 
@@ -60,7 +60,7 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 
 Click **Deploy older commit…** and pick the version that worked. If dsh itself starts misbehaving right after you applied something, it notices, puts the last working version back, and shows a message — your edits are saved for you to fix with **Work on it**.
 
-If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all`
+If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all` (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
 </details>
 
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>

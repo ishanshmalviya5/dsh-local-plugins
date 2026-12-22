@@ -10,7 +10,7 @@ Every failure in the UI shows **what happened**, **whether the current setup is 
 5. *dependency … is missing* → a dependency could not be installed (bad range, unreachable path). Check `dependencies`, or remove the override that points at it.
 
 ## A plugin's link disappeared ("Link lost" / "Reapply required")
-dsh was upgraded or reinstalled and reset its links. Click **Reapply all** in the banner (safe to repeat). If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
+dsh was upgraded or reinstalled and reset its links. Click **Reapply all** in the banner (safe to repeat): it switches each plugin back to the version that was running, without looking for updates. If the dsh version changed, built-in plugins are left stock; **Apply** one yourself once you want your version on the new dsh, or **Unlink** it. If Reapply all fails, the message gives the reason per plugin; fix it and run it again. If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
 
 ## An update stopped on a conflict
 The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`). Edit the files and remove the conflict markers (or use **Fix with agent**), then **Finish update**. **Abort** throws the trial merge away; your local branch is untouched either way. Nothing is deployed until you Apply.
@@ -22,11 +22,11 @@ The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`).
 **Deploy older commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
 
 ```bash
-node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all
 ```
 
 ## "The plugin registry cannot be read" / corrupt registry
-Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (everything comes back *not applied*; Apply re-links). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
+Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (a plugin dsh is running comes back *applied*; the rest come back *not applied* and Apply re-links them). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
 
 ## Entries "set aside" (quarantine)
 An entry that failed validation (bad kind/source, or paths outside the places this plugin manages) is kept but never used. The banner says why. Fix the file by hand or delete the entry; repos are untouched either way.

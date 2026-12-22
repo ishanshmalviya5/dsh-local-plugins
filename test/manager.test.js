@@ -88,7 +88,8 @@ test('commit-only rule: uncommitted edits never reach the live snapshot; Apply d
 
   for (const n of [3, 4, 5]) {
     writeFileSync(join(dir, 'lib/index.js'), `export const v = ${n};\n`);
-    await w.mgr.apply({ name: CORE }, w.log); // auto-commits, then deploys
+    await w.mgr.commit({ name: CORE, message: `v${n}` }, w.log);
+    await w.mgr.apply({ name: CORE }, w.log);
   }
   const snaps = readdirSync(w.env.deployedDir).filter((e) => e.startsWith('@deepseek-ai__dsh-fake-core@'));
   assert.equal(snaps.length, 3);
@@ -177,6 +178,7 @@ test('git origin: add new, build on apply; a failing build leaves the live link 
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   pkg.scripts.build = 'node -e "process.exit(3)"';
   writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+  await w.mgr.commit({ name: 'lpm-git' }, w.log);
   await assert.rejects(w.mgr.apply({ name: 'lpm-git', allowScripts: true }, w.log), /exited 3/);
   assert.equal(live('lpm-git'), good);
   assert.match(reg().plugins['lpm-git'].lastError, /exited 3/);
@@ -253,7 +255,7 @@ test('dependency override is a commit on local and needs Apply', async () => {
   assert.equal(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies['dep-x'], '^1.0.0');
 });
 
-test('boot detects a dsh upgrade that reset a core link; reapplyAll re-links', async () => {
+test('boot detects a dsh upgrade that reset a core link; reapplyAll leaves the built-in stock', async () => {
   await w.mgr.migrate({ name: CORE }, w.log);
   await w.mgr.apply({ name: CORE }, w.log);
   // simulate `npm i -g @deepseek-ai/dsh@1.1.0`: real dir back, new version
@@ -266,7 +268,8 @@ test('boot detects a dsh upgrade that reset a core link; reapplyAll re-links', a
   assert.deepEqual(booted.upgrade, { from: '1.0.0', to: '1.1.0', lost: 1 });
   assert.equal(booted.plugins[CORE].linkLost, true);
   await mgr2.reapplyAll(w.log);
-  assert.ok(lstatSync(corePath()).isSymbolicLink());
+  assert.ok(!lstatSync(corePath()).isSymbolicLink());
+  assert.equal(reg().plugins[CORE].linkLost, true);
   assert.equal(reg().upgrade, null);
   assert.equal(reg().dshVersion, '1.1.0');
 });
@@ -283,7 +286,7 @@ test('ops queue is single-flight', async () => {
   ops.start('c', null, () => {});
 });
 
-test('reapply all preserves registry settings changed during origin checks', async () => {
+test('reapply all preserves registry settings changed while it runs', async () => {
   await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
   const reapply = w.mgr.reapplyAll(w.log);
   await w.mgr.setSettings({ keepSnapshots: 7 });
@@ -291,7 +294,7 @@ test('reapply all preserves registry settings changed during origin checks', asy
   assert.equal(loadRegistry(w.env.registryFile).settings.keepSnapshots, 7);
 });
 
-test('reapply all checks each changing origin only once before updating', async () => {
+test('reapply all never checks an origin', async () => {
   const origin = makeGitOrigin(w.base, 'lpm-git');
   await w.mgr.addNew({ input: origin.url }, w.log);
   await w.mgr.setTrust({ name: 'lpm-git', trust: true }, w.log);
@@ -303,7 +306,8 @@ test('reapply all checks each changing origin only once before updating', async 
 
   const lines = [];
   await w.mgr.reapplyAll((line) => lines.push(line));
-  assert.equal(lines.filter((line) => line.startsWith('lpm-git: update available')).length, 1);
+  assert.equal(lines.filter((line) => line.startsWith('lpm-git: update available')).length, 0);
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-git'].update, null);
 });
 
 test('reapply all preserves a newer concurrent update check', async () => {
@@ -322,7 +326,7 @@ test('reapply all preserves a newer concurrent update check', async () => {
   });
 });
 
-test('reapply all discards an update check based on the release just merged', async () => {
+test('reapply all merges nothing, so an update found meanwhile stays available', async () => {
   const origin = makeGitOrigin(w.base, 'lpm-git');
   await w.mgr.addNew({ input: origin.url }, w.log);
   await w.mgr.setTrust({ name: 'lpm-git', trust: true }, w.log);
@@ -343,7 +347,7 @@ test('reapply all discards an update check based on the release just merged', as
   saveRegistry(w.env.registryFile, concurrent);
   await started;
 
-  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-git'].update.available, false);
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-git'].update.available, true);
 });
 
 test('reapply all preserves a concurrent check for a newer release', async () => {

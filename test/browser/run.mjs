@@ -18,6 +18,7 @@ import net from 'node:net';
 import { assertIsolated } from './guard.mjs';
 import { assertNoReferences, copyPrepared } from './copies.mjs';
 import { repeatCount, versionsToTest } from './options.mjs';
+import { stopGroup } from './stop.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HERE = join(REPO, 'test', 'browser');
@@ -150,7 +151,7 @@ async function runSpec(file, { index, version, prepared, attempt }) {
       { cwd: REPO, env: envFor(home, { DSH_BROWSER_URL: url, DSH_BROWSER_HOME: home, DSH_BROWSER_DSH_BIN: dshBin, DSH_BROWSER_DSH_VERSION: version }), stdio: 'inherit' });
     status = pw.status ?? 1;
   } finally {
-    stopChild(child);
+    await stopGroup(child); // nothing may still write into the copy when it is removed
     await waitForPortFree(port);
   }
   if (status === 0) rmSync(join(runsDir, String(index)), { recursive: true, force: true }); // a repeat run makes many copies
