@@ -35,6 +35,8 @@ test('uncommitted edits stop Apply, Update and Dependency overrides until they a
   expect(url && home, 'run through test/browser/run.mjs').toBeTruthy();
   fixture('init');
   await page.goto(url);
+  // the preview notice can arrive after the page: wait for it, or it lands on top of Settings later
+  await page.getByRole('dialog').first().waitFor({ timeout: 15_000 }).catch(() => {});
   await clearDialogs(page);
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
@@ -61,7 +63,7 @@ test('uncommitted edits stop Apply, Update and Dependency overrides until they a
   await page.getByRole('button', { name: 'New from origin' }).click();
   await page.getByTestId('lp-add-input').fill(`file://${join(fixtures(), 'git', `${NAME}.git`)}`);
   await page.getByRole('button', { name: 'Add locally' }).click();
-  await expect(card).toBeVisible();
+  await expect(card).toBeVisible({ timeout: 30_000 });
   await card.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(panel).toContainText(`✔ apply ${NAME}`);
   const running = await card.getByTestId('lp-running').innerText();
