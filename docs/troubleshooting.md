@@ -22,7 +22,7 @@ The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`).
 **Deploy older commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
 
 ```bash
-node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all
 ```
 
 ## "The plugin registry cannot be read" / corrupt registry
@@ -33,6 +33,9 @@ An entry that failed validation (bad kind/source, or paths outside the places th
 
 ## Permission errors
 The plugin needs write access to `~/.dsh/local-plugins` (it makes it private, `0700`) and, for **built-in dsh packages**, to the dsh install folder (usually the global npm `node_modules`). If dsh was installed with `sudo`, either fix the ownership of that folder or only track third-party plugins. The error always says which path and that the current deployment is unchanged.
+
+## Delete or Unlink refused
+**Delete** refused with the card turning **Applied**: dsh was still using your version, although the record said otherwise. **Unlink** it, then delete. **Unlink** of a built-in plugin failing changes nothing: reconnect and retry. If it says there is no backup and no recorded version, reinstall dsh to get the original back.
 
 ## "I deleted a plugin by mistake"
 Delete moves the repo to `~/.dsh/local-plugins/.trash/<name>-<time>/`. Move it back to `~/.dsh/local-plugins/<name>` and click **Repair installation**: it is tracked again (not applied).

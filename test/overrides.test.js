@@ -131,6 +131,7 @@ test('inspectGit answers every question in one place, for every kind of origin',
   s = await inspectGit(w.env, p0);
   assert.equal(s.uncommitted, 1);
   assert.equal(s.changedVsOriginal, 1);
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   await w.mgr.apply({ name: 'lpm-npm' }, w.log);
   const p1 = reg().plugins['lpm-npm'];
   s = await inspectGit(w.env, p1);

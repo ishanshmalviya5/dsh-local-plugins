@@ -77,7 +77,7 @@ async function copyText(text) {
 }
 
 /** Progress, success and failure of the current/last operation, with what to do about it. */
-function OpPanel({ op, lastOp, run, workOn, workBusy, plugins }) {
+function OpPanel({ op, lastOp, run, workOn, workBusy, plugins, openModal }) {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -120,7 +120,8 @@ function OpPanel({ op, lastOp, run, workOn, workBusy, plugins }) {
       h('div', null, h('strong', null, 'Is it safe? '), shown.advice.safe),
       h('div', { style: { marginTop: 4 } }, h('strong', null, 'What now? '), shown.advice.next)),
     h('div', { style: { ...c.row, marginTop: 8 } },
-      canRetry && h(Button, { size: 'sm', variant: 'primary', onClick: () => run(shown.request.action, shown.request.body) }, 'Retry'),
+      shown.errorCode === 'UNCOMMITTED_EDITS' && plugin && !plugin.pending && h(Button, { size: 'sm', variant: 'primary', onClick: () => openModal({ kind: 'commit', plugin }), 'data-testid': 'lp-op-commit' }, 'Commit'),
+      canRetry && h(Button, { size: 'sm', variant: shown.errorCode === 'UNCOMMITTED_EDITS' ? 'outline' : 'primary', onClick: () => run(shown.request.action, shown.request.body) }, 'Retry'),
       exists && h(Button, { size: 'sm', variant: 'outline', disabled: workBusy, onClick: () => workOn(shown.target, shown.request?.action === 'finish' ? 'conflict' : 'work') }, 'Work on it'),
       logButtons[0], logButtons[1],
       pathToCopy && h('button', { style: linkButton, onClick: async () => { setCopied(await copyText(pathToCopy)); setTimeout(() => setCopied(false), 1500); }, title: pathToCopy, 'data-testid': 'lp-copy-path' }, pathLabel),
@@ -608,7 +609,7 @@ function LocalPluginsSection({ store, host, close }) {
       h('div', { style: { ...c.row, marginTop: 6 } },
         h(Button, { size: 'sm', variant: 'outline', disabled: !compatibility.mutable, onClick: async () => { await call('dismissNotice', { id: n.id }).catch(() => {}); store.refresh(); } }, 'Dismiss')))),
 
-    h(OpPanel, { op: s.op, lastOp: s.lastOp, run, workOn, workBusy, plugins: s.plugins }),
+    h(OpPanel, { op: s.op, lastOp: s.lastOp, run, workOn, workBusy, plugins: s.plugins, openModal: setModal }),
     h(HistoryPanel, { s }),
     h(DiskPanel, { busy, run, openModal: setModal, settings: s.effectiveSettings, mutable: compatibility.mutable }),
 

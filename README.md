@@ -43,7 +43,7 @@ You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compat
 
 1. **+ Add → Migrate** and pick a plugin you already use. Anything you had already changed by hand is kept as your starting point.
 2. Make your change — edit the files in `~/.dsh/local-plugins/<plugin>`, or press **Work on it** to have an AI agent do it with you.
-3. **Commit**, then **Apply**, then restart dsh web.
+3. **Commit**, then **Apply**, then restart dsh web. Apply, **Update** and **Dependency overrides** never commit for you: with uncommitted edits they stop, name the files and offer **Commit**.
 
 That's the whole loop. Nothing changes in dsh until you click **Apply**, and if the new version can't be built or doesn't pass the checks, the old one simply keeps running.
 
@@ -60,7 +60,7 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 
 Click **Deploy older commit…** and pick the version that worked. If dsh itself starts misbehaving right after you applied something, it notices, puts the last working version back, and shows a message — your edits are saved for you to fix with **Work on it**.
 
-If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all`
+If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all` (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
 </details>
 
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>

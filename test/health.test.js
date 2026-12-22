@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeWorld, makeTarball, g } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
@@ -163,6 +163,20 @@ test('core crash loop: the original dsh package comes back', async () => {
   assert.ok(!lstatSync(path).isSymbolicLink());
   assert.equal(readFileSync(join(path, 'lib/index.js'), 'utf8'), original);
   assert.equal(reg().plugins[CORE].applied, false);
+});
+
+test('a crash revert that fails names an emergency command that exists', async () => {
+  await w.mgr.migrate({ name: CORE }, w.log);
+  await w.mgr.apply({ name: CORE }, w.log);
+  await boot();
+  const r = reg(); // nothing to restore from: the revert fails
+  rmSync(r.plugins[CORE].core.backup, { recursive: true });
+  r.plugins[CORE].core.originalVersion = '0.0.0-unpublished';
+  saveRegistry(w.env.registryFile, r);
+  await boot();
+  const { message } = reg().notices.find((x) => x.kind === 'crash-revert-failed');
+  const script = /node "([^"]+)" --home/.exec(message)?.[1];
+  assert.ok(script && existsSync(script), message);
 });
 
 test('state machine: states follow events, and illegal actions are refused with a reason', async () => {

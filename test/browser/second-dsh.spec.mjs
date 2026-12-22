@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openLocalPlugins } from './settings.mjs';
 
 const url = process.env.DSH_BROWSER_URL;
 const home = process.env.DSH_BROWSER_HOME;
@@ -61,13 +62,7 @@ test('a second dsh on the same home leaves a freshly applied plugin running', as
   await startDsh(port);                        // the first dsh to load the change
   const second = await startDsh(port + 1);     // and another one beside it
 
-  await page.goto(second);
-  // dsh's two first-run notices; they open one after the other, some seconds after load
-  await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click({ timeout: 30_000 });
-  await page.getByRole('dialog', { name: 'Get started' }).getByRole('button', { name: 'Close' }).click({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  await page.getByRole('menuitem', { name: /^Settings/ }).click();
-  await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
+  await openLocalPlugins(page, second);
 
   await expect(page.getByTestId(`lp-card-${PLUGIN}`).getByTestId('lp-running')).toContainText(`running ${applied.slice(0, 7)}`);
   await expect(page.getByText(/crashed dsh/)).toHaveCount(0);
