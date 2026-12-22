@@ -23,6 +23,8 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HERE = join(REPO, 'test', 'browser');
 const BASE_PORT = Number(process.env.DSH_BROWSER_PORT ?? 3092);
 const PROFILE = 'lpm-test';
+// Extra environment for one spec file's dsh web (fault injection, see lib/txn.js).
+const SERVER_ENV = { 'failed-apply.spec.mjs': { LPM_FAIL_AT: 'linked' } };
 const realHome = homedir(); // read once, before HOME is replaced; used for the guard and the browser cache
 
 const tmp = mkdtempSync(join(tmpdir(), 'dsh-browser-'));
@@ -78,10 +80,10 @@ function run(cmd, args, { cwd = tmp, env = baseEnv, quiet = false } = {}) {
 }
 
 // Start dsh web for one home on one port; resolves to the token URL (never printed).
-async function startWeb(home, port, logFile, dshBin) {
+async function startWeb(home, port, logFile, dshBin, extraEnv) {
   writeFileSync(logFile, '');
   const child = spawn(dshBin, ['--profile', PROFILE, '--port', String(port), '--no-open'],
-    { cwd: dirname(home), env: envFor(home), detached: true, stdio: ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] });
+    { cwd: dirname(home), env: envFor(home, extraEnv), detached: true, stdio: ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] });
   children.push(child);
   const line = await waitForLine(logFile, 'dsh web: http', 60_000);
   return { child, url: line.split('dsh web: ')[1].trim() };
@@ -119,8 +121,8 @@ function specFiles() {
   return readdirSync(HERE).filter((f) => f.endsWith('.spec.mjs') && (!only || only.includes(f))).sort();
 }
 
-async function runSpec(file, { index, version, prepared, repeat }) {
-  const port = BASE_PORT + index;
+async function runSpec(file, { index, version, prepared, attempt }) {
+  const port = BASE_PORT; // runs are sequential, so they share one port
   if (await portInUse(port)) throw new Error(`port ${port} is already in use; set DSH_BROWSER_PORT to a free base port`);
   const runRoot = join(runsDir, String(index), '.dsh-test');
   const home = join(runRoot, 'home');
@@ -133,7 +135,7 @@ async function runSpec(file, { index, version, prepared, repeat }) {
 
   run(join(REPO, 'scripts', 'self-deploy.sh'), ['lpm-test', 'HEAD', dshBin], { cwd: REPO, env: envFor(home), quiet: true });
   const logFile = join(runsDir, String(index), 'dsh-web.log');
-  const { child, url } = await startWeb(home, port, logFile, dshBin);
+  const { child, url } = await startWeb(home, port, logFile, dshBin, SERVER_ENV[file]);
   const leftover = assertNoReferences(runRoot, prepared.root); // after deploy and start: still nothing points at the original
   if (leftover.length) {
     stopChild(child);
@@ -143,8 +145,7 @@ async function runSpec(file, { index, version, prepared, repeat }) {
   let status;
   try {
     const pw = spawnSync(join(REPO, 'node_modules', '.bin', 'playwright'),
-      ['test', '-c', join(HERE, 'playwright.config.mjs'), '--retries=0', `--repeat-each=${repeat}`,
-        `--output=${join('playwright-results', version, file)}`, // one folder per run: Playwright empties its output folder
+      ['test', '-c', join(HERE, 'playwright.config.mjs'), '--retries=0', `--output=${join('playwright-results', version, file, String(attempt))}`, // one folder per run: Playwright empties its output folder
         join('test', 'browser', file)],
       { cwd: REPO, env: envFor(home, { DSH_BROWSER_URL: url, DSH_BROWSER_HOME: home, DSH_BROWSER_DSH_BIN: dshBin, DSH_BROWSER_DSH_VERSION: version }), stdio: 'inherit' });
     status = pw.status ?? 1;
@@ -152,6 +153,7 @@ async function runSpec(file, { index, version, prepared, repeat }) {
     stopChild(child);
     await waitForPortFree(port);
   }
+  if (status === 0) rmSync(join(runsDir, String(index)), { recursive: true, force: true }); // a repeat run makes many copies
   return status;
 }
 
@@ -161,19 +163,23 @@ async function main() {
   const versions = versionsToTest(process.env.DSH_VERSION, latest);
   const files = specFiles();
   if (!files.length) throw new Error('no spec files found in test/browser');
-  if (repeat > 1) log(`each test runs ${repeat} times; any failure fails the run`);
+  if (repeat > 1) log(`each spec file runs ${repeat} times, each on a fresh copy; any failure fails the run`);
   const results = {};
   let index = 0;
   for (const version of versions) {
     const prepared = await prepare(version);
     for (const file of files) {
       const key = `dsh ${version} ${file}`;
-      try {
-        results[key] = await runSpec(file, { index: index++, version, prepared, repeat });
-      } catch (err) {
-        console.error(`[browser] ${key}: ${err.message}`);
-        results[key] = 1;
+      let failures = 0;
+      for (let attempt = 1; attempt <= repeat; attempt++) {
+        try {
+          if (await runSpec(file, { index: index++, version, prepared, attempt }) !== 0) failures++;
+        } catch (err) {
+          console.error(`[browser] ${key}: ${err.message}`);
+          failures++;
+        }
       }
+      results[key] = { failures, repeat };
     }
     // the prepared original must still be untouched by the runs
     const pkgPath = join(prepared.home, 'profiles', PROFILE, 'package.json');
@@ -183,7 +189,7 @@ async function main() {
     }
     log(`prepared dsh ${version} unchanged by the runs`);
   }
-  for (const [key, status] of Object.entries(results)) log(`${status === 0 ? 'ok  ' : 'FAIL'} ${key}`);
+  for (const [key, r] of Object.entries(results)) log(`${r.failures ? 'FAIL' : 'ok  '} ${key}: ${r.repeat - r.failures}/${r.repeat} passed`);
   return results;
 }
 
@@ -191,7 +197,7 @@ let results = {};
 let failed = true;
 try {
   results = await main();
-  failed = Object.values(results).some((s) => s !== 0);
+  failed = Object.values(results).some((r) => r.failures > 0);
 } catch (err) {
   console.error(`[browser] ${err.message}`);
 } finally {

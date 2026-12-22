@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+- A partly failed **Apply** now records what dsh will actually load. If it failed after switching to the new commit, the card shows **Applied** with that commit (so **Unlink** works and **Delete** is refused); a built-in package the Apply had moved aside is put back.
+- **Migrate keeps hand edits for git-origin plugins too.** Edits made to the installed copy are committed onto `local`; publishing differences (files a package does not ship, a rewritten `package.json`) are not mistaken for edits when the published copy can be fetched.
+- A real installed folder is copied to `.backup/` before Apply, Reapply all, Unlink or a crash revert replaces it, and a new backup of a built-in package no longer overwrites an earlier one.
+
 ### Added
 - Verified compatibility with the current npm `latest` dsh release, **0.2.2-rc.5**, and its Cordis **4.1.0** runtime. The isolated live suite passes all 18 scenarios.
 - **Deploy features.** A Work-on-it session is bound to its starting commit, and the next normal Apply captures an immutable feature record: exact patch, touched files, commit metadata, redacted full session context and a readable summary. One or many captured features can be selected in a modal and handed to a Creator-mode agent; the separate **Deploy exact commit…** path remains deterministic and unchanged.

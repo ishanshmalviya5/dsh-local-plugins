@@ -3,7 +3,7 @@
 Every failure in the UI shows **what happened**, **whether the current setup is safe**, and **what to do next**. These are the longer answers.
 
 ## A plugin won't apply
-1. Open **Recent operations**, click the failed one, read the log (or *View logs* on the red panel).
+1. Open **Recent operations**, click the failed one, read the log (or *View logs* on the red panel). The card shows what dsh will load: **Applied** after a failed Apply means it failed only after switching to the new commit; **Unlink** takes you back.
 2. *Permission needed* → the plugin wants to run a build or install script. Read what it lists; **Allow this time**, or **Always allow for this plugin**.
 3. *load check failed* → a file does not parse or `package.json` points at a missing file. **Work on it**, fix, commit, Apply. The previous deployment stayed live.
 4. *build exited 1* / *timed out* → fix the build (or retry if it was a network blip). Nothing half-built was switched on.
