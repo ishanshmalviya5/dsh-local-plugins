@@ -7,6 +7,8 @@
 //   DSH_VERSION=0.3.0 npm run test:browser
 //   DSH_BROWSER_REPEAT=10 npm run test:browser
 //
+// A failed run keeps its logs and dsh home, not the installs (over 1 GB per copy);
+// DSH_BROWSER_KEEP=1 keeps everything.
 // Everything lives under a fresh temporary HOME. The real ~/.dsh and port 3080
 // are refused by test/browser/guard.mjs before anything starts.
 import { spawn, spawnSync } from 'node:child_process';
@@ -40,6 +42,8 @@ if (existsSync(join(realHome, '.npmrc'))) baseEnv.NPM_CONFIG_USERCONFIG = join(r
 baseEnv.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH ?? (platform() === 'darwin'
   ? join(realHome, 'Library', 'Caches', 'ms-playwright')
   : join(realHome, '.cache', 'ms-playwright'));
+const keepAll = process.env.DSH_BROWSER_KEEP === '1';
+const drop = (...path) => { if (!keepAll) rmSync(join(...path), { recursive: true, force: true }); };
 const envFor = (home, extra = {}) => ({ ...baseEnv, DSH_HOME: home, ...extra });
 
 const children = [];
@@ -179,6 +183,7 @@ async function main() {
           console.error(`[browser] ${key}: ${err.message}`);
           failures++;
         }
+        drop(runsDir, String(index - 1), '.dsh-test', 'npm'); // a passing copy is already gone
       }
       results[key] = { failures, repeat };
     }
@@ -209,6 +214,8 @@ try {
     rmSync(tmp, { recursive: true, force: true });
     log('all spec files passed; temporary HOME removed');
   } else {
+    drop(preparedDir);
+    drop(tmp, '.npm'); // HOME is replaced, so npm's cache landed here
     log(`a spec file failed; temporary HOME kept for inspection: ${tmp}`);
   }
 }
