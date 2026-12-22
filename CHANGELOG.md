@@ -5,6 +5,7 @@
 ### Fixed
 - **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.
 - `undo.mjs --home <dir>` now changes only that home: its `dsh plugin` calls wrote to the default home. Unknown options and missing values are refused instead of ignored.
+- **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.
 - **Delete** checks what dsh really loads, not only the record (for example after a registry rebuild). A plugin dsh still uses is not deleted: its card shows **Applied**, so you can **Unlink** first.
 - **Unlink** of a built-in plugin builds the replacement before removing your version. Offline, or with no usable backup, it fails and dsh keeps the package it has.
 - A partly failed **Apply** now records what dsh will actually load. If it failed after switching to the new commit, the card shows **Applied** with that commit (so **Unlink** works and **Delete** is refused); a built-in package the Apply had moved aside is put back.
@@ -19,6 +20,7 @@
 - `mapStaged` concurrency primitive; Reapply all now checks independent origins in parallel, then performs merges and live-link mutations serially.
 
 ### Changed
+- **Apply, Update and Dependency overrides no longer commit your files.** With uncommitted edits they change nothing, list the files and offer **Commit** (error code `UNCOMMITTED_EDITS`). Deploying an exact commit is unaffected. Finish update keeps unrelated uncommitted edits as they are, and refuses, keeping your resolution, if the update would overwrite them. Reapply all still commits them for now.
 - Replaced the **Local plugins** sidebar button with an update-available toast (dsh `shell.overlay` slot). Crash popups still appear.
 - Lower idle cost. `state` answers the per-plugin git facts from a 20 s cache (override with `LPM_GIT_CACHE_TTL_MS`, `0` disables), dropped whenever an operation starts or finishes; at most 4 repos are inspected at once. `state` takes an optional `{ "fresh": true }` to bypass the cache (the web client sends it for user-driven reads, not for timer polls). The web client skips idle polls while the tab is hidden. The startup update check runs 4 origins at a time instead of one by one. Response shapes are unchanged.
 - Split client host/state adapters and agent-draft construction into focused modules while preserving the public manager and Cordis entrypoint contracts. Response shapes are unchanged.

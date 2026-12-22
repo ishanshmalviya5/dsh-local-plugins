@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeWorld } from './helpers.js';
+import { createManager } from '../lib/actions.js';
 import { loadRegistry } from '../lib/registry.js';
 import { listTxns } from '../lib/txn.js';
 import { snapshotSha } from '../lib/recovery.js';
@@ -118,4 +119,13 @@ test('Built-in plugin: Apply that fails after dsh was linked records it, and Unl
   await assertApplied(CORE);
   await w.mgr.restore({ name: CORE }, w.log);
   assert.ok(lstatSync(corePath()).isDirectory());
+});
+
+test('Apply override closes its journal entry: the next start reports no recovery', async () => {
+  await w.mgr.migrate({ name: CORE }, w.log);
+  await w.mgr.apply({ name: CORE }, w.log);
+  await w.mgr.applyDep({ name: CORE, dep: 'dep-x', range: '2.0.0' }, w.log);
+  assert.deepEqual(listTxns(w.env), []);
+  await createManager(w.env).startup(() => {});
+  assert.deepEqual((loadRegistry(w.env.registryFile).notices ?? []).filter((n) => n.kind === 'crash-recovery' || /interrupted/.test(n.title)), []);
 });

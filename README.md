@@ -43,7 +43,7 @@ You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compat
 
 1. **+ Add → Migrate** and pick a plugin you already use. Anything you had already changed by hand is kept as your starting point.
 2. Make your change — edit the files in `~/.dsh/local-plugins/<plugin>`, or press **Work on it** to have an AI agent do it with you.
-3. **Commit**, then **Apply**, then restart dsh web.
+3. **Commit**, then **Apply**, then restart dsh web. Apply, **Update** and **Dependency overrides** never commit for you: with uncommitted edits they stop, name the files and offer **Commit**.
 
 That's the whole loop. Nothing changes in dsh until you click **Apply**, and if the new version can't be built or doesn't pass the checks, the old one simply keeps running.
 
