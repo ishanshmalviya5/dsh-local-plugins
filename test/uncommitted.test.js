@@ -120,6 +120,7 @@ async function conflicted() {
   makeTarball(w.fixtures, NAME, '1.2.0', { 'index.js': 'export const line = "theirs";\n', 'extra.js': 'export {};\n' });
   assert.equal((await w.mgr.update({ name: NAME }, w.log)).status, 'conflict');
   writeFileSync(join(reg().pending.worktree, 'index.js'), 'export const line = "both";\n');
+  g(reg().pending.worktree, 'add', 'index.js');
 }
 
 test('Finish update commits the resolution and leaves unrelated uncommitted edits uncommitted', async () => {

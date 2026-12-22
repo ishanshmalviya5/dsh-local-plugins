@@ -149,6 +149,7 @@ test('npm update with conflict: pending worktree, live untouched, finish require
 
   await assert.rejects(w.mgr.finish({ name: 'lpm-npm' }, w.log), /conflict markers remain/);
   writeFileSync(join(p.pending.worktree, 'index.js'), 'export const line = "mine+theirs";\n');
+  g(p.pending.worktree, 'add', 'index.js');
   const fin = await w.mgr.finish({ name: 'lpm-npm' }, w.log);
   assert.equal(fin.status, 'merged');
   assert.match(readFileSync(join(dir, 'index.js'), 'utf8'), /mine\+theirs/);

@@ -51,7 +51,7 @@ That's the whole loop. Nothing changes in dsh until you click **Apply**, and if 
 
 <details><summary><b>The author released a new version</b></summary>
 
-Press **Check now** (it also checks shortly after dsh starts). A plugin with news shows **Update available**; click **Update**. Your changes and the new release are combined for you. If you and the author changed the same lines, the card lists those files and you choose: fix them (or press **Fix with agent**) and **Finish update**, or **Abort** to forget the attempt. Your running plugin is untouched throughout; you decide when to **Apply**.
+Press **Check now** (it also checks shortly after dsh starts). A plugin with news shows **Update available**; click **Update**. Your changes and the new release are combined for you. If you and the author changed the same lines, the card lists those files and you choose: fix them and mark each one with `git add` (keep) or `git rm` (delete) in the worktree (or press **Fix with agent**, which asks the agent to do both), then **Finish update**, or **Abort** to forget the attempt. Your running plugin is untouched throughout; you decide when to **Apply**.
 
 ![A conflicting update: which files, and three safe choices](docs/images/conflict.png)
 </details>

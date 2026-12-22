@@ -276,6 +276,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       h('div', null, h('strong', null, 'Update stopped on conflicts. '), 'Your live plugin is unchanged.'),
       h('div', { style: { ...c.mono, margin: '6px 0' } }, p.pending.conflicts.map((f) => h('div', { key: f }, `• ${f}`))),
       h('div', { style: c.muted }, `Resolve in ${tilde(p.pending.worktree, homePath)}`),
+      h('div', { style: c.muted }, 'Then mark every listed file: git add <file> to keep it, git rm <file> to delete it. Deleted and binary files need this too.'),
       h('div', { style: { ...c.row, marginTop: 8 } },
         h(Button, { size: 'sm', variant: 'primary', disabled: busy, onClick: () => run('finish', { name: p.name }) }, 'Finish update'),
         h(Button, { size: 'sm', variant: 'outline', disabled: busy || !host.capabilities.agentSessions, onClick: () => agent('conflict') },
