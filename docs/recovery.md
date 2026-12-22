@@ -23,6 +23,8 @@ Also swept on every start: temp links/files of dead processes (`*.tmp-<pid>-…`
 
 After an Apply the plugin is on *probation*. The first start afterwards runs a 60 s health timer (`LPM_HEALTH_MS`); surviving it ends probation. A second start inside that window, when every dsh started since the Apply is gone and one of them did not shut down cleanly, means the new code crashed dsh.
 
+A shutdown is clean when dsh exits with code 0 (SIGTERM, restart) or 130 (Ctrl-C). Any other exit counts, including the exit 1 that dsh uses after an uncaught error, even though it disposes its plugins first. So does a start that fails after this plugin has loaded, whatever the cause: the next start within the window reverts. A start on a port already in use does not count, because this plugin never loads in it.
+
 These are not crashes, so nothing is reverted:
 
 * another dsh on the same home is still running (a second window or port), even if the newest one then dies;
