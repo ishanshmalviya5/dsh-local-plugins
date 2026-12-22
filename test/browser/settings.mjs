@@ -1,6 +1,9 @@
-// Screen steps shared by the browser specs: open Settings -> Local Plugins and
-// add an installed plugin.
+// Steps shared by the browser specs: open Settings -> Local Plugins, add a
+// plugin, commit, and drive the fixture plugins.
 import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const url = process.env.DSH_BROWSER_URL;
 const version = process.env.DSH_BROWSER_DSH_VERSION;
@@ -54,4 +57,27 @@ export async function migrate(page, settings, name) {
   const add = page.getByRole('dialog').last();
   await add.getByTestId(`lp-pick-${name}`).click();
   await add.getByRole('button', { name: 'Migrate to local' }).click();
+}
+
+// The fixture plugins of test/fixtures/make.mjs, kept beside this file's own dsh home.
+const fixtures = () => join(process.env.DSH_BROWSER_HOME, '..', 'fixtures');
+
+export const fixture = (...args) => execFileSync(process.execPath, [fileURLToPath(new URL('../fixtures/make.mjs', import.meta.url)), ...args], {
+  env: { ...process.env, LPM_FIXTURE_ROOT: fixtures() }, stdio: 'pipe',
+});
+
+// "+ Add" → "New from origin" with one of the git fixtures.
+export async function addFromOrigin(page, settings, name) {
+  await settings.getByRole('button', { name: '+ Add' }).click();
+  await page.getByRole('button', { name: 'New from origin' }).click();
+  await page.getByTestId('lp-add-input').fill(`file://${join(fixtures(), 'git', `${name}.git`)}`);
+  await page.getByRole('button', { name: 'Add locally' }).click();
+  await expect(settings.getByTestId(`lp-card-${name}`)).toBeVisible({ timeout: 30_000 });
+}
+
+// The card's Commit button and its dialog.
+export async function commit(page, card, name) {
+  await card.getByRole('button', { name: 'Commit', exact: true }).click();
+  await page.getByRole('dialog', { name: `Commit ${name}` }).getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect(page.getByTestId('lp-op')).toContainText(`✔ commit ${name}`);
 }
