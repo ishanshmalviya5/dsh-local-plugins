@@ -53,7 +53,8 @@ const dshHome = resolve(flag('--home') ?? (process.env.DSH_HOME?.trim() || join(
 process.env.DSH_HOME = dshHome; // the `dsh plugin` child processes must write to the same home
 const env = createEnv({ dshHome, profile: flag('--profile') ?? 'web', dsh: findDsh() });
 if (!existsSync(env.registryFile)) { console.error(`no registry at ${env.registryFile}`); process.exit(1); }
-const applied = Object.values(loadRegistry(env.registryFile).plugins).filter((p) => p.applied);
+// (an unfinished crash revert may have taken a plugin out without restoring the original)
+const applied = Object.values(loadRegistry(env.registryFile).plugins).filter((p) => p.applied || p.revert);
 
 if (has('--list') || (!has('--all') && !names.length)) {
   if (!applied.length) console.log('nothing is applied');

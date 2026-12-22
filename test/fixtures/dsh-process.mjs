@@ -1,11 +1,14 @@
 // One dsh process for the crash-protection tests, sharing a fake world's DSH_HOME.
 //
-//   node dsh-process.mjs <startup|entry> '<createEnv overrides>'
+//   node dsh-process.mjs <startup|entry|idle|die> '<createEnv overrides>'
 //
 // `startup` runs the manager's startup recovery; `entry` loads the plugin's real
 // server entry against a minimal host. Either way it prints "ready" once recovery
 // is done, then stays alive until the test ends it: a line "exit" on stdin is a
 // clean shutdown, "crash" dies without one.
+//
+// `die` is a plugin killing dsh while startup recovery runs: the process exits the
+// first time recovery lets anything else run.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEnv } from '../../lib/env.js';
@@ -15,6 +18,11 @@ const [mode, json] = process.argv.slice(2);
 const over = JSON.parse(json);
 let shutdown;
 
+if (mode === 'die') {
+  createManager(createEnv(over)).startup(() => {});
+  process.exit(1);
+}
+
 if (mode === 'entry') {
   const { apply } = await import('../../lib/index.js');
   const disposers = [];
@@ -23,6 +31,8 @@ if (mode === 'entry') {
   shutdown = () => { for (const d of disposers) d?.(); };
   const history = join(createEnv(over).root, 'logs', 'operations.jsonl');
   while (!(existsSync(history) && readFileSync(history, 'utf8').includes('startup recovery'))) await new Promise((r) => setTimeout(r, 25));
+} else if (mode === 'idle') {
+  shutdown = () => {}; // a running dsh that has not recorded anything
 } else {
   const mgr = createManager(createEnv(over));
   await mgr.startup(() => {});
