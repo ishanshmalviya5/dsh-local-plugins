@@ -15,21 +15,6 @@ test.afterAll(() => {
   for (const c of children) try { process.kill(-c.pid, 'SIGTERM'); } catch { /* already gone */ }
 });
 
-async function clearDialogs(page) {
-  for (let i = 0; i < 8; i++) {
-    const dialog = page.locator('[role=dialog]');
-    if ((await dialog.count()) === 0) return;
-    for (const name of [/^OK$/, /^Continue$/, /close/i]) {
-      const button = dialog.last().getByRole('button', { name });
-      if ((await button.count()) > 0) {
-        await button.first().click();
-        await page.waitForTimeout(500);
-        break;
-      }
-    }
-  }
-}
-
 const api = (page, action, body = {}) => page.evaluate(async ([a, b]) => {
   const res = await fetch(`/local-plugins-api/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
   const data = await res.json();
@@ -64,8 +49,9 @@ async function startDsh(port) {
 test('a second dsh on the same home leaves a freshly applied plugin running', async ({ page }) => {
   expect(url && home && dshBin, 'run through test/browser/run.mjs').toBeTruthy();
   execFileSync(dshBin, ['plugin', '--profile', 'lpm-test', 'add', PLUGIN], { env: process.env, stdio: 'pipe' });
+  // dsh's first-run notices appear whenever they like; none asks for anything here
+  await page.addLocatorHandler(page.getByRole('dialog').getByRole('button', { name: /^(OK|Continue)$/ }).last(), (button) => button.click());
   await page.goto(url);
-  await clearDialogs(page);
 
   await op(page, 'migrate', { name: PLUGIN });
   writeFileSync(join(home, 'local-plugins', PLUGIN, 'LOCAL-EDIT.md'), 'my change\n');
@@ -78,7 +64,6 @@ test('a second dsh on the same home leaves a freshly applied plugin running', as
   const second = await startDsh(port + 1);     // and another one beside it
 
   await page.goto(second);
-  await clearDialogs(page);
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
