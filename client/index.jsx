@@ -111,7 +111,8 @@ function OpPanel({ op, lastOp, run, workOn, workBusy, plugins, openModal }) {
   }
   if (!failed) {
     return h('div', { style: { ...c.muted, marginTop: 10 }, 'data-testid': 'lp-op' },
-      `✔ ${label} — done in ${fmtDur(elapsed)} · `, logButtons[0], ' · ', logButtons[1], ' · ', h('button', { style: linkButton, onClick: () => setDismissed(shown.id) }, 'dismiss'), logBox);
+      `✔ ${label} — done in ${fmtDur(elapsed)} · `, logButtons[0], ' · ', logButtons[1], ' · ', h('button', { style: linkButton, onClick: () => setDismissed(shown.id) }, 'dismiss'),
+      shown.result?.notes?.map((note) => h('div', { key: note, style: { marginTop: 4 } }, note)), logBox);
   }
   return h('div', { style: c.banner('error'), 'data-testid': 'lp-op' },
     h('div', { style: c.row }, h('strong', null, `✖ ${shown.title ?? 'Failed'}`), shown.target && h('span', { style: c.muted }, shown.target), h('button', { style: { ...linkButton, marginLeft: 'auto' }, onClick: () => setDismissed(shown.id) }, 'dismiss')),
@@ -589,7 +590,7 @@ function LocalPluginsSection({ store, host, close }) {
 
     s.upgrade && h('div', { style: c.banner('warn'), 'data-testid': 'lp-upgrade' },
       h('strong', null, s.upgrade.from && s.upgrade.to && s.upgrade.from !== s.upgrade.to ? `dsh upgraded ${s.upgrade.from} → ${s.upgrade.to}. ` : 'dsh was reinstalled. '),
-      `${s.upgrade.lost} applied plugin link(s) were reset to the original. Reapply all checks every origin for updates first, then re-links.`,
+      `${s.upgrade.lost} applied plugin link(s) were reset to the original. Reapply all switches each one back to the version that was running; it does not look for updates. A built-in plugin stays stock if the dsh version changed.`,
       h('div', { style: { marginTop: 8 } }, h(Button, { size: 'sm', variant: 'primary', disabled: busy, onClick: () => run('reapplyAll', {}) }, 'Reapply all'))),
 
     s.restartNeeded && h('div', { style: c.banner('info'), 'data-testid': 'lp-restart' },

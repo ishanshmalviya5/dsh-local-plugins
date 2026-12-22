@@ -65,7 +65,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `delete` | `{ name, confirmName }` | Stop tracking a plugin: its repo moves to `.trash/`. Needs the exact name typed back; refused while applied (`NOT_UNLINKED`) or mid-update. |
 | `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the live one or the rollback target. |
 | `repair` | — | Recover interrupted operations, sweep stale files, reconcile registry ↔ disk ↔ git. Safe to repeat. |
-| `reapplyAll` | — | After a dsh upgrade: check, merge clean updates, re-link. |
+| `reapplyAll` | — | After a reinstall or upgrade of dsh: re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
 
 ## Plugin states and what is allowed
 
