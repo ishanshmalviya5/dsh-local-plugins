@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { call } from './api.js';
 export { call, waitForOperation } from './api.js';
 
-/** One shared poller for the section and the sidebar badge. */
+/** One shared poller for the section and the notifications. */
 export function createStateStore() {
   let snapshot = null;
   let error = null;
@@ -25,7 +25,7 @@ export function createStateStore() {
     if (!listeners.size) return;
     timer = setTimeout(tick, snapshot?.op ? 1000 : 15000);
   }
-  // A background tab has nobody to show the badge to: skip the idle poll (an operation in flight still
+  // A background tab has nobody to show updates to: skip the idle poll (an operation in flight still
   // polls) and catch up the moment the tab is visible again.
   function tick() {
     if (document.hidden && !snapshot?.op) { schedule(); return; }

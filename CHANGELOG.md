@@ -10,6 +10,7 @@
 - `mapStaged` concurrency primitive; Reapply all now checks independent origins in parallel, then performs merges and live-link mutations serially.
 
 ### Changed
+- Replaced the **Local plugins** sidebar button with an update-available toast (dsh `shell.overlay` slot). Crash popups still appear.
 - Lower idle cost. `state` answers the per-plugin git facts from a 20 s cache (override with `LPM_GIT_CACHE_TTL_MS`, `0` disables), dropped whenever an operation starts or finishes; at most 4 repos are inspected at once. `state` takes an optional `{ "fresh": true }` to bypass the cache (the web client sends it for user-driven reads, not for timer polls). The web client skips idle polls while the tab is hidden. The startup update check runs 4 origins at a time instead of one by one. Response shapes are unchanged.
 - Split client host/state adapters and agent-draft construction into focused modules while preserving the public manager and Cordis entrypoint contracts. Response shapes are unchanged.
 

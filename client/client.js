@@ -412,15 +412,6 @@ var name = "dsh-local-plugins";
 var inject = ["slots"];
 var SECTION_ID2 = "local-plugins";
 var SECTION_LABEL2 = "Local Plugins";
-function attentionCount(s) {
-  if (!s) return 0;
-  let n = s.restartNeeded ? 1 : 0;
-  if (s.upgrade) n++;
-  for (const p of s.plugins) if (p.pending || p.update?.available || p.disabled || p.status?.id === "BROKEN") n++;
-  n += (s.notices ?? []).length;
-  if (s.registryError) n++;
-  return n;
-}
 var c = {
   muted: { color: "var(--dsw-alias-label-tertiary,#8b93a1)", fontSize: 12, lineHeight: 1.5 },
   card: { border: "1px solid var(--dsw-alias-border-l2,#e5e7eb)", borderRadius: 12, padding: "12px 14px", marginTop: 10, background: "var(--dsw-alias-bg-layer-1,#fff)" },
@@ -1333,30 +1324,19 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
     (0, import_react2.createElement)("div", { style: { fontSize: 13, lineHeight: 1.6 }, "data-testid": "lp-popup" }, notice.message)
   );
 }
-function SidebarBadge({ store, wide, host }) {
+function Notifications({ store, host }) {
   const { snapshot } = useStore(store);
   const [seen, setSeen] = (0, import_react2.useState)(() => /* @__PURE__ */ new Set());
-  const [navigationUnavailable, setNavigationUnavailable] = (0, import_react2.useState)(false);
-  const popup = (snapshot?.notices ?? []).find((n2) => CRASH_KINDS.includes(n2.kind) && !seen.has(n2.id));
-  const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
-  const popupEl = popup ? (0, import_react2.createElement)(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => setSeen((x) => new Set(x).add(popup.id)) }) : null;
-  const n = attentionCount(snapshot);
-  if (!n) return popupEl;
-  const unavailable = navigationUnavailable || !host.capabilities.settingsNavigation;
-  const open = async () => {
-    try {
-      const result = await host.openSettings();
-      if (result === "unavailable") setNavigationUnavailable(true);
-    } catch {
-      setNavigationUnavailable(true);
-    }
-  };
-  return (0, import_react2.createElement)("button", {
-    "data-testid": "lp-badge",
-    title: unavailable ? `${n} local plugin item(s) need attention. Open Settings \u2192 Local Plugins manually.` : `${n} local plugin item(s) need attention`,
-    onClick: open,
-    style: { display: "flex", alignItems: "center", gap: 6, width: wide ? "100%" : 44, height: 32, border: "none", background: "none", cursor: "pointer", padding: wide ? "0 8px" : 0, justifyContent: wide ? "flex-start" : "center", color: "var(--dsw-alias-label-primary,inherit)", fontSize: 13, borderRadius: 8 }
-  }, (0, import_react2.createElement)(import_dsh_client_ui_primitives.Tag, { tone: "warning" }, String(n)), wide ? unavailable ? "Local plugins \u2014 open Settings manually" : "Local plugins" : unavailable ? (0, import_react2.createElement)("span", { "aria-hidden": true }, "\u2699") : null, popupEl);
+  const markSeen = (...ids) => setSeen((x) => /* @__PURE__ */ new Set([...x, ...ids]));
+  const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
+  if (popup) {
+    const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
+    return (0, import_react2.createElement)(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) });
+  }
+  const updates = (snapshot?.plugins ?? []).filter((p) => p.update?.available).map((p) => ({ name: p.name, id: `${p.name}@${p.update.target}` })).filter((u) => !seen.has(u.id));
+  if (!updates.length) return null;
+  const what = updates.length === 1 ? `Update available for ${updates[0].name}` : `Updates available for ${updates.map((u) => u.name).join(", ")}`;
+  return (0, import_react2.createElement)(import_dsh_client_ui_primitives.Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings \u2192 Local Plugins.`, holdMs: 8e3, onDone: () => markSeen(...updates.map((u) => u.id)) });
 }
 function apply(ctx) {
   const store = createStateStore();
@@ -1371,14 +1351,14 @@ function apply(ctx) {
     },
     LocalPluginsSection
   ));
-  ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register(
+  ctx.slots.inject("shell.overlay", () => ctx.slots.register(
     {
-      name: "sidebar.footer.action",
-      id: "local-plugins-badge",
+      name: "shell.overlay",
+      id: "local-plugins-notifications",
       order: 60,
-      inject: () => ({ store, host, ctx })
+      inject: () => ({ store, host })
     },
-    SidebarBadge
+    Notifications
   ));
 }
 

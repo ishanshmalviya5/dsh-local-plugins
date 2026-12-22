@@ -12,3 +12,17 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first; it is the source of truth. The sh
 * Disclose AI assistance: keep your `Co-Authored-By:` commit trailer and complete the PR template.
 
 Commands: `npm run check` (lint + tests + package validation), `npm run build` (client bundle), `npm run test:e2e` (isolated live dsh), `npm run bench`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `ishanshmalviya5/dsh-local-plugins`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, unchanged. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context. See `docs/agents/domain.md`.

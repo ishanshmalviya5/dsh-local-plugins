@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const clientPath = new URL('../client/client.js', import.meta.url);
 
-test('Cordis client entrypoint registers settings and sidebar slots', () => {
+test('Cordis client entrypoint registers settings and overlay slots', () => {
   let moduleDescriptor;
   const window = {
     __ModuleLoader__: {
@@ -43,24 +43,23 @@ test('Cordis client entrypoint registers settings and sidebar slots', () => {
   };
   entry.apply(ctx);
 
-  assert.deepEqual(injections, ['settings.section', 'sidebar.footer.action']);
+  assert.deepEqual(injections, ['settings.section', 'shell.overlay']);
   assert.equal(registrations.length, 2);
-  const [settings, sidebar] = registrations;
+  const [settings, overlay] = registrations;
   assert.equal(settings.definition.name, 'settings.section');
   assert.equal(settings.definition.id, 'local-plugins');
   assert.equal(settings.definition.order, 45);
   assert.equal(settings.definition.label(), 'Local Plugins');
-  assert.equal(sidebar.definition.name, 'sidebar.footer.action');
-  assert.equal(sidebar.definition.id, 'local-plugins-badge');
-  assert.equal(sidebar.definition.order, 60);
+  assert.equal(overlay.definition.name, 'shell.overlay');
+  assert.equal(overlay.definition.id, 'local-plugins-notifications');
+  assert.equal(overlay.definition.order, 60);
   assert.equal(typeof settings.component, 'function');
-  assert.equal(typeof sidebar.component, 'function');
+  assert.equal(typeof overlay.component, 'function');
 
   const settingsInjection = settings.definition.inject();
-  const sidebarInjection = sidebar.definition.inject();
+  const overlayInjection = overlay.definition.inject();
   assert.equal(settingsInjection.ctx, ctx);
-  assert.equal(sidebarInjection.ctx, ctx);
-  assert.equal(settingsInjection.store, sidebarInjection.store);
+  assert.equal(settingsInjection.store, overlayInjection.store);
 });
 
 test('openAgent materializes a fresh session scope instead of crashing on it', async () => {

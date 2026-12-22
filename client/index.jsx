@@ -1,11 +1,11 @@
 // dsh-local-plugins web client:
 //   - Settings → "Local Plugins": list, add/migrate, update/conflicts, apply/restore,
 //     commit, rollback, dependency overrides, Reapply all, Restart
-//   - sidebar footer badge: updates + conflicts + restart-needed count
+//   - shell overlay: crash popup and update-available toast
 //   - "Work on it" / "Fix with agent": a new dsh session (Creator mode, the `cordis` preset) in the
 //     plugin folder with a prefilled, unsent draft
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Modal, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives';
 import createHostAdapter from './host.js';
 import { call, createStateStore, useStore } from './state.js';
 import { openFeatureAgent, openManagedAgent } from './agent-flows.js';
@@ -18,16 +18,6 @@ const inject = ['slots'];
 const SECTION_ID = 'local-plugins';
 const SECTION_LABEL = 'Local Plugins';
 // ---------- data ----------
-
-function attentionCount(s) {
-  if (!s) return 0;
-  let n = s.restartNeeded ? 1 : 0;
-  if (s.upgrade) n++;
-  for (const p of s.plugins) if (p.pending || p.update?.available || p.disabled || p.status?.id === 'BROKEN') n++;
-  n += (s.notices ?? []).length;
-  if (s.registryError) n++;
-  return n;
-}
 
 // ---------- styles ----------
 
@@ -657,34 +647,24 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
   h('div', { style: { fontSize: 13, lineHeight: 1.6 }, 'data-testid': 'lp-popup' }, notice.message));
 }
 
-function SidebarBadge({ store, wide, host }) {
+// Mounted in dsh's frame-wide `shell.overlay` slot: the crash popup, and a toast when a plugin has a
+// new version. Each version is announced once per page load.
+function Notifications({ store, host }) {
   const { snapshot } = useStore(store);
   const [seen, setSeen] = useState(() => new Set());
-  const [navigationUnavailable, setNavigationUnavailable] = useState(false);
+  const markSeen = (...ids) => setSeen((x) => new Set([...x, ...ids]));
   const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
-  const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
-  const popupEl = popup ? h(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => setSeen((x) => new Set(x).add(popup.id)) }) : null;
-  const n = attentionCount(snapshot);
-  if (!n) return popupEl;
-  const unavailable = navigationUnavailable || !host.capabilities.settingsNavigation;
-  const open = async () => {
-    try {
-      const result = await host.openSettings();
-      if (result === 'unavailable') setNavigationUnavailable(true);
-    } catch {
-      setNavigationUnavailable(true);
-    }
-  };
-  return h('button', {
-    'data-testid': 'lp-badge',
-    title: unavailable
-      ? `${n} local plugin item(s) need attention. Open Settings → Local Plugins manually.`
-      : `${n} local plugin item(s) need attention`,
-    onClick: open,
-    style: { display: 'flex', alignItems: 'center', gap: 6, width: wide ? '100%' : 44, height: 32, border: 'none', background: 'none', cursor: 'pointer', padding: wide ? '0 8px' : 0, justifyContent: wide ? 'flex-start' : 'center', color: 'var(--dsw-alias-label-primary,inherit)', fontSize: 13, borderRadius: 8 },
-  }, h(Tag, { tone: 'warning' }, String(n)), wide
-    ? (unavailable ? 'Local plugins — open Settings manually' : 'Local plugins')
-    : (unavailable ? h('span', { 'aria-hidden': true }, '⚙') : null), popupEl);
+  if (popup) {
+    const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
+    return h(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) });
+  }
+  const updates = (snapshot?.plugins ?? [])
+    .filter((p) => p.update?.available)
+    .map((p) => ({ name: p.name, id: `${p.name}@${p.update.target}` }))
+    .filter((u) => !seen.has(u.id));
+  if (!updates.length) return null;
+  const what = updates.length === 1 ? `Update available for ${updates[0].name}` : `Updates available for ${updates.map((u) => u.name).join(', ')}`;
+  return h(Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings → Local Plugins.`, holdMs: 8000, onDone: () => markSeen(...updates.map((u) => u.id)) });
 }
 
 export function apply(ctx) {
@@ -700,14 +680,14 @@ export function apply(ctx) {
     },
     LocalPluginsSection,
   ));
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register(
     {
-      name: 'sidebar.footer.action',
-      id: 'local-plugins-badge',
+      name: 'shell.overlay',
+      id: 'local-plugins-notifications',
       order: 60,
-      inject: () => ({ store, host, ctx }),
+      inject: () => ({ store, host }),
     },
-    SidebarBadge,
+    Notifications,
   ));
 }
 
