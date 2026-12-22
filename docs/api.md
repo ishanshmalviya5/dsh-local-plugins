@@ -80,6 +80,7 @@ An action that is not legal in the current state is refused with `409 INVALID_ST
 | `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `BODY_TOO_LARGE`, `INVALID_INPUT` | 404 / 405 / 415 / 413 / 400 | malformed request |
 | `BUSY` | 409 | another operation is running (`details.running`) |
 | `INVALID_STATE_*` | 409 | not legal in this state |
+| `UNCOMMITTED_EDITS` | 409 | `apply` (without `ref`), `update`, `setDep`, `applyDep` and a `finish` that would overwrite them never commit your files; the message lists them |
 | `NEEDS_PERMISSION` | 409 | scripts need your approval (`details.needsTrust[]`); retry with `allowScripts` or `alwaysAllow` |
 | `PACKAGE_RENAMED`, `INCOMPATIBLE_MANIFEST`, `BAD_PACKAGE` | 409 / 409 / 400 | the package itself is unusable (nothing changed) |
 | `GIT_REF_NOT_FOUND`, `GIT_TAG_DELETED`, `GIT_BRANCH_DELETED`, `ORIGIN_UNREACHABLE` | 400 / — | git origin problems (recorded on the plugin's `update.error`) |

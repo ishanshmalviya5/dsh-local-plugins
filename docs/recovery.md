@@ -31,9 +31,11 @@ After an Apply the plugin is on *probation*. The first start afterwards runs a 6
 This only works if the manager itself loads. If dsh cannot start at all, use the terminal:
 
 ```bash
-node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --list
-node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all     # restore every original
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --list
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all     # restore every original
 ```
+
+Every dsh start copies the script there. It acts on `--home <dir>` (default `$DSH_HOME`, else `~/.dsh`; with another home, change the path too) and `--profile <name>` (default `web`). Write options with a space: an option it does not know is refused and nothing changes.
 
 ## Repair installation
 

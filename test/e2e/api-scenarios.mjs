@@ -149,6 +149,7 @@ await scenario(4, 'Rollback to an older commit; snapshots pruned to 3', async ()
   const dir = repo('dsh-jev-decide');
   for (const n of [1, 2]) {
     writeFileSync(join(dir, 'LOCAL-EDIT.md'), `edit ${n}\n`);
+    await opOk('commit', { name: 'dsh-jev-decide', message: `edit ${n}` });
     await opOk('apply', { name: 'dsh-jev-decide' });
   }
   const { commits } = await call('commits', { name: 'dsh-jev-decide' });

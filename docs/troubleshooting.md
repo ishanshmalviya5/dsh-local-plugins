@@ -22,7 +22,7 @@ The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`).
 **Deploy older commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
 
 ```bash
-node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all
 ```
 
 ## "The plugin registry cannot be read" / corrupt registry

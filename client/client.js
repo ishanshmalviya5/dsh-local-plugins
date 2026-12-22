@@ -469,7 +469,7 @@ async function copyText(text) {
     return false;
   }
 }
-function OpPanel({ op, lastOp, run, workOn, workBusy, plugins }) {
+function OpPanel({ op, lastOp, run, workOn, workBusy, plugins, openModal }) {
   const [open, setOpen] = (0, import_react2.useState)(false);
   const [dismissed, setDismissed] = (0, import_react2.useState)(null);
   const [copied, setCopied] = (0, import_react2.useState)(false);
@@ -539,7 +539,8 @@ function OpPanel({ op, lastOp, run, workOn, workBusy, plugins }) {
     (0, import_react2.createElement)(
       "div",
       { style: { ...c.row, marginTop: 8 } },
-      canRetry && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => run(shown.request.action, shown.request.body) }, "Retry"),
+      shown.errorCode === "UNCOMMITTED_EDITS" && plugin && !plugin.pending && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => openModal({ kind: "commit", plugin }), "data-testid": "lp-op-commit" }, "Commit"),
+      canRetry && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: shown.errorCode === "UNCOMMITTED_EDITS" ? "outline" : "primary", onClick: () => run(shown.request.action, shown.request.body) }, "Retry"),
       exists && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: workBusy, onClick: () => workOn(shown.target, shown.request?.action === "finish" ? "conflict" : "work") }, "Work on it"),
       logButtons[0],
       logButtons[1],
@@ -1273,7 +1274,7 @@ function LocalPluginsSection({ store, host, close }) {
         } }, "Dismiss")
       )
     )),
-    (0, import_react2.createElement)(OpPanel, { op: s.op, lastOp: s.lastOp, run, workOn, workBusy, plugins: s.plugins }),
+    (0, import_react2.createElement)(OpPanel, { op: s.op, lastOp: s.lastOp, run, workOn, workBusy, plugins: s.plugins, openModal: setModal }),
     (0, import_react2.createElement)(HistoryPanel, { s }),
     (0, import_react2.createElement)(DiskPanel, { busy, run, openModal: setModal, settings: s.effectiveSettings, mutable: compatibility.mutable }),
     Object.keys(s.quarantine ?? {}).length > 0 && (0, import_react2.createElement)(
