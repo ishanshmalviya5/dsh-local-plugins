@@ -1,15 +1,64 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeWorld, makeTarball, g } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { snapshotSha } from '../lib/recovery.js';
+import { createEnv } from '../lib/env.js';
+import { createManager } from '../lib/actions.js';
 import { deriveStatus } from '../lib/status.js';
 
 let w;
+let running = [];
 beforeEach(() => { w = makeWorld(); });
-afterEach(() => { w.cleanup(); });
+afterEach(async () => {
+  mock.restoreAll();
+  for (const child of running) await end(child, () => child.kill('SIGKILL'));
+  running = [];
+  w.cleanup();
+});
+
+/** Another real dsh process on the same DSH_HOME; resolves once its startup recovery is done. */
+async function dshProcess({ mode = 'startup', profile = 'web' } = {}) {
+  const over = JSON.stringify({ dshHome: w.dshHome, profile, dsh: w.env.dsh });
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/dsh-process.mjs', import.meta.url)), mode, over], { stdio: ['pipe', 'pipe', 'pipe'] });
+  running.push(child);
+  let err = '';
+  child.stderr.on('data', (d) => { err += d; });
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => { throw new Error(`dsh process ended early: ${err}`); }),
+  ]);
+  return child;
+}
+async function end(child, how) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const gone = once(child, 'exit');
+  how();
+  await gone;
+}
+const crash = (child) => end(child, () => child.stdin.write('crash\n'));
+const quit = (child) => end(child, () => child.stdin.write('exit\n'));
+
+async function applied() {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await edit('lpm-npm', 'healthy change');
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  return reg().plugins['lpm-npm'].deployedSha;
+}
+function assertUntouched(sha) {
+  const p = reg().plugins['lpm-npm'];
+  assert.equal(p.applied, true);
+  assert.equal(p.disabled ?? false, false);
+  assert.equal(p.deployedSha, sha);
+  assert.match(profilePkg()['lpm-npm'], /^link:/, 'the profile still links the plugin');
+  assert.deepEqual((reg().notices ?? []).filter((x) => x.kind.startsWith('crash')), []);
+}
 
 const CORE = '@deepseek-ai/dsh-fake-core';
 const reg = () => loadRegistry(w.env.registryFile);
@@ -277,4 +326,70 @@ test('every agent prompt (work, conflict, crash) carries the same safety rules',
     assert.match(t, /lpm-npm/, `${mode}: names the plugin`);
     assert.match(t, /branch `local`|`local`/, `${mode}: names the branches`);
   }
+});
+
+test('a second dsh starting while the first still runs is not a crash', async () => {
+  const sha = await applied();
+  await dshProcess();
+  const second = await boot();
+  assert.deepEqual(second.health.crashed, []);
+  assertUntouched(sha);
+});
+
+test('a second dsh that dies while the first still runs does not get the plugin reverted', async () => {
+  const sha = await applied();
+  await dshProcess();
+  await crash(await dshProcess()); // e.g. its port was already taken
+  const third = await boot();
+  assert.deepEqual(third.health.crashed, []);
+  assertUntouched(sha);
+});
+
+test('a dsh that really died is still detected', async () => {
+  await applied();
+  await crash(await dshProcess());
+  const next = await boot();
+  assert.deepEqual(next.health.crashed, ['lpm-npm']);
+});
+
+test('another dsh shutting down cleanly does not hide a later crash of the first', async () => {
+  await applied();
+  const first = await dshProcess();
+  await quit(await dshProcess());
+  await crash(first);
+  const next = await boot();
+  assert.deepEqual(next.health.crashed, ['lpm-npm']);
+});
+
+test('a dsh of another profile neither reverts the plugin nor ends its probation', async () => {
+  const sha = await applied();
+  const first = await dshProcess();
+  mkdirSync(join(w.dshHome, 'profiles', 'other'), { recursive: true });
+  writeFileSync(join(w.dshHome, 'profiles', 'other', 'package.json'), '{"dependencies":{}}');
+  const other = createManager(createEnv({ dshHome: w.dshHome, profile: 'other', dsh: w.env.dsh }));
+  const r = await other.startup(w.log);
+  assert.deepEqual(r.health, { crashed: [], reverted: [], watching: [] }, 'it does not load the plugin');
+  assertUntouched(sha);
+  await crash(first);
+  assert.deepEqual((await boot()).health.crashed, ['lpm-npm']);
+});
+
+test('the machine going down (power loss, forced restart) is not a crash', async () => {
+  const sha = await applied();
+  await crash(await dshProcess());
+  await new Promise((r) => setTimeout(r, 20));
+  mock.method(os, 'uptime', () => 0); // the machine has only just booted
+  const next = await boot();
+  assert.deepEqual(next.health.crashed, []);
+  assertUntouched(sha);
+});
+
+test('closing the terminal dsh runs in (SIGHUP) is not a crash', async () => {
+  const sha = await applied();
+  const first = await dshProcess({ mode: 'entry' });
+  await end(first, () => first.kill('SIGHUP'));
+  assert.equal(first.signalCode, 'SIGHUP', 'the process still ends the way it would have');
+  const next = await boot();
+  assert.deepEqual(next.health.crashed, []);
+  assertUntouched(sha);
 });

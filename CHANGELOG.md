@@ -4,6 +4,8 @@
 
 ### Fixed
 - **A plugin with a conflicted update can be unlinked**, from the UI and with `undo.mjs`. The unfinished update and your conflict resolutions are kept, to finish or abort later.
+- **Reapply all** only switches Link lost plugins back to their **Running version**: it no longer checks origins, merges updates or commits, so a rollback stays in effect and a conflict or an offline origin cannot leave a plugin off. If any plugin cannot be restored it stays **Link lost**, the banner stays and the operation reads as failed, with the reason per plugin. When the dsh version has changed, built-in plugins are left stock and the result says so (interim rule).
+- A healthy plugin is no longer reverted because a second dsh started on the same home, because a dsh of another profile started, because the machine restarted, or because dsh's terminal was closed, within 60 s of a start after Apply.
 - **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.
 - `undo.mjs --home <dir>` now changes only that home: its `dsh plugin` calls wrote to the default home. Unknown options and missing values are refused instead of ignored.
 - **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.
@@ -19,10 +21,10 @@
 - **Deploy features.** A Work-on-it session is bound to its starting commit, and the next normal Apply captures an immutable feature record: exact patch, touched files, commit metadata, redacted full session context and a readable summary. One or many captured features can be selected in a modal and handed to a Creator-mode agent; the separate **Deploy exact commit…** path remains deterministic and unchanged.
 - Shared server/client action and API compatibility contract. Unknown versions are read-only, and optional Settings navigation and agent-session capabilities degrade explicitly instead of failing the whole client.
 - Operation history is restored from a compact JSONL log after restart, retaining status, action, commit/snapshot metadata and static recovery advice without persisting arbitrary request, result, error or log data.
-- `mapStaged` concurrency primitive; Reapply all now checks independent origins in parallel, then performs merges and live-link mutations serially.
+- `mapStaged` concurrency primitive.
 
 ### Changed
-- **Apply, Update and Dependency overrides no longer commit your files.** With uncommitted edits they change nothing, list the files and offer **Commit** (error code `UNCOMMITTED_EDITS`). Deploying an exact commit is unaffected. Finish update keeps unrelated uncommitted edits as they are, and refuses, keeping your resolution, if the update would overwrite them. Reapply all still commits them for now.
+- **Apply, Update and Dependency overrides no longer commit your files.** With uncommitted edits they change nothing, list the files and offer **Commit** (error code `UNCOMMITTED_EDITS`). Deploying an exact commit is unaffected. Finish update keeps unrelated uncommitted edits as they are, and refuses, keeping your resolution, if the update would overwrite them.
 - Replaced the **Local plugins** sidebar button with an update-available toast (dsh `shell.overlay` slot). Crash popups still appear.
 - Lower idle cost. `state` answers the per-plugin git facts from a 20 s cache (override with `LPM_GIT_CACHE_TTL_MS`, `0` disables), dropped whenever an operation starts or finishes; at most 4 repos are inspected at once. `state` takes an optional `{ "fresh": true }` to bypass the cache (the web client sends it for user-driven reads, not for timer polls). The web client skips idle polls while the tab is hidden. The startup update check runs 4 origins at a time instead of one by one. Response shapes are unchanged.
 - Split client host/state adapters and agent-draft construction into focused modules while preserving the public manager and Cordis entrypoint contracts. Response shapes are unchanged.

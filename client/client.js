@@ -522,6 +522,7 @@ function OpPanel({ op, lastOp, run, workOn, workBusy, plugins, openModal }) {
       logButtons[1],
       " \xB7 ",
       (0, import_react2.createElement)("button", { style: linkButton, onClick: () => setDismissed(shown.id) }, "dismiss"),
+      shown.result?.notes?.map((note) => (0, import_react2.createElement)("div", { key: note, style: { marginTop: 4 } }, note)),
       logBox
     );
   }
@@ -1235,7 +1236,7 @@ function LocalPluginsSection({ store, host, close }) {
       "div",
       { style: c.banner("warn"), "data-testid": "lp-upgrade" },
       (0, import_react2.createElement)("strong", null, s.upgrade.from && s.upgrade.to && s.upgrade.from !== s.upgrade.to ? `dsh upgraded ${s.upgrade.from} \u2192 ${s.upgrade.to}. ` : "dsh was reinstalled. "),
-      `${s.upgrade.lost} applied plugin link(s) were reset to the original. Reapply all checks every origin for updates first, then re-links.`,
+      `${s.upgrade.lost} applied plugin link(s) were reset to the original. Reapply all switches each one back to the version that was running; it does not look for updates. A built-in plugin stays stock if the dsh version changed.`,
       (0, import_react2.createElement)("div", { style: { marginTop: 8 } }, (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", disabled: busy, onClick: () => run("reapplyAll", {}) }, "Reapply all"))
     ),
     s.restartNeeded && (0, import_react2.createElement)(
