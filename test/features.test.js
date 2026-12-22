@@ -365,3 +365,29 @@ test('a session whose workspace is the repo behind a symlink still keeps its req
   const [feature] = (await mgr.features({ name: 'lpm-npm' })).features;
   assert.match(readFileSync(feature.artifacts.summary, 'utf8'), /## User requests\n- Add a greeting\./);
 });
+
+// The shape dsh's readSession returns: an event log, where what dsh itself tells
+// the model is also a user message, marked by its source.
+const userMessage = (text, kind) => ({ type: 'user/message', data: { role: 'user', source: { kind }, content: [{ type: 'text', text }] } });
+
+test('a summary holds what I asked in a dsh session, not what dsh added to it', async () => {
+  const { mgr } = await trackedManager(new Map([['dsh-session', {
+    events: [
+      userMessage('Add a greeting command.', 'user'),
+      userMessage('<system-reminder>Current working directory</system-reminder>', 'session-context'),
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } } },
+      userMessage('Make it say hello twice.', 'user'),
+      userMessage('<system-reminder>Time sampled</system-reminder>', 'time-context'),
+    ],
+  }]]));
+  await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'dsh-session' });
+  writeFileSync(join(w.env.repoDir('lpm-npm'), 'greeting.js'), 'export const hello = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
+  await mgr.apply({ name: 'lpm-npm' }, w.log);
+
+  const [feature] = (await mgr.features({ name: 'lpm-npm' })).features;
+  const summary = readFileSync(feature.artifacts.summary, 'utf8');
+  assert.equal(summary.split('## User requests\n')[1].split('\n\n')[0], '- Add a greeting command.\n- Make it say hello twice.');
+  assert.equal(feature.name, 'Make it say hello twice.');
+  assert.equal(feature.description, 'Make it say hello twice.');
+});

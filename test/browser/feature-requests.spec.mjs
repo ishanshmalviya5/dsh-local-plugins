@@ -2,7 +2,7 @@
 // itself added to the conversation. The agent session talks to the local fake
 // model; the test plays the agent and changes a file.
 import { test, expect } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FAKE_REPLY, startFakeModel } from './fake-model.mjs';
 import { addFromOrigin, commit, fixture, openLocalPlugins, openSettings } from './settings.mjs';
@@ -19,7 +19,7 @@ test.afterAll(async () => {
   await model?.close();
 });
 
-test('a captured feature shows the requests I made in its session', async ({ page }) => {
+test('a captured feature holds the requests I made in its session', async ({ page }) => {
   test.setTimeout(300_000);
   expect(home && process.env.DSH_BROWSER_MODEL_PORT, 'run through test/browser/run.mjs').toBeTruthy();
   fixture('init');
@@ -48,5 +48,11 @@ test('a captured feature shows the requests I made in its session', async ({ pag
 
   await card.getByRole('button', { name: 'Deploy features…' }).click();
   const picker = page.getByRole('dialog', { name: `Deploy features of ${NAME}` });
-  await expect(picker.getByTestId('lp-feature-requests')).toHaveText(REQUESTS.join(''));
+  // the picker names the feature after my latest request
+  await expect(picker.getByRole('checkbox', { name: `Select feature ${REQUESTS[1]} from` })).toBeVisible();
+  // its saved summary, which a Deploy features session reads, has every request and nothing else
+  const features = join(repo, '.git', 'lpm', 'features');
+  const [id] = readdirSync(features);
+  const summary = readFileSync(join(features, id, 'summary.md'), 'utf8');
+  expect(summary.split('## User requests\n')[1].split('\n\n')[0]).toBe(REQUESTS.map((r) => `- ${r}`).join('\n'));
 });
