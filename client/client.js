@@ -788,6 +788,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       (0, import_react2.createElement)("div", null, (0, import_react2.createElement)("strong", null, "Update stopped on conflicts. "), "Your live plugin is unchanged."),
       (0, import_react2.createElement)("div", { style: { ...c.mono, margin: "6px 0" } }, p.pending.conflicts.map((f) => (0, import_react2.createElement)("div", { key: f }, `\u2022 ${f}`))),
       (0, import_react2.createElement)("div", { style: c.muted }, `Resolve in ${tilde(p.pending.worktree, homePath)}`),
+      (0, import_react2.createElement)("div", { style: c.muted }, "Then mark every listed file: git add <file> to keep it, git rm <file> to delete it. Deleted and binary files need this too."),
       (0, import_react2.createElement)(
         "div",
         { style: { ...c.row, marginTop: 8 } },

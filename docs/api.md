@@ -55,7 +55,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `prepareSquash` | `{ name }` | Refresh and advance only `upstream` for the latest-release squash flow; `local` and the live deployment are untouched. |
 | `prepareFeatures` | `{ name }` | Refresh only `upstream` for an isolated feature replay. If `local` still lacks upstream, the normal Update-available state is preserved. |
 | `update` | `{ name, allowScripts?, alwaysAllow? }` | Merge the origin into `local` in a separate worktree. Result `merged`, `conflict` or `up-to-date`. |
-| `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. |
+| `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. `finish` needs every conflicted file marked resolved in the update worktree (`git add` / `git rm`). |
 | `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
 | `restore` | `{ name }` | Reinstall the original (its exact original spec). Repeating it is a no-op. |
 | `commit` | `{ name, message? }` | Commit the working tree on `local`. |

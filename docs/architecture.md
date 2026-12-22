@@ -74,7 +74,7 @@ Three rules never change:
 `Check now` fetches the origin (git: `--prune-tags`; npm: the version matching your spec). *Update* merges the new `upstream` into `local` in `.work/` (never in the live tree):
 
 - clean merge → built and checked there (source-built plugins) → fast-forwards `local`. **Nothing is deployed** — Apply does that.
-- conflict → stays pending (worktree + files listed); *Finish update* refuses while conflict markers remain; *Abort* throws the trial away.
+- conflict → stays pending (worktree + files listed); *Finish update* refuses while conflict markers remain or a conflicted file is not marked resolved (`git add` / `git rm`), then checks the package as a clean update does; *Abort* throws the trial away.
 - renamed package, unsupported manifest, unreachable origin → refused before anything changes.
 
 Origins: npm (`name`, `name@1.2.3`, `name@tag`), git (newest stable release tag; `url#tag`, `#branch`, `#commit` pin it; a pinned tag/commit never moves, a pinned branch follows only itself).
