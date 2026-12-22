@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openLocalPlugins } from './settings.mjs';
 
 const url = process.env.DSH_BROWSER_URL;
 const home = process.env.DSH_BROWSER_HOME;
@@ -17,13 +18,7 @@ const fixture = (...args) => execFileSync(process.execPath, [fileURLToPath(new U
 test('uncommitted edits stop Apply, Update and Dependency overrides until they are committed', async ({ page }) => {
   expect(url && home, 'run through test/browser/run.mjs').toBeTruthy();
   fixture('init');
-  await page.goto(url);
-  // Two onboarding dialogs load after the page, one after the other; dismiss both without entering credentials.
-  await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('dialog', { name: 'Get started' }).getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  await page.getByRole('menuitem', { name: /^Settings/ }).click();
-  await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
+  await openLocalPlugins(page, url);
 
   const section = page.getByTestId('lp-section');
   const card = page.getByTestId(`lp-card-${NAME}`);
