@@ -1,9 +1,9 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeWorld, g } from './helpers.js';
-import { loadRegistry } from '../lib/registry.js';
+import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { createOps } from '../lib/ops.js';
 import { adviceFor, failureTitle } from '../lib/messages.js';
 
@@ -199,4 +199,86 @@ test('the retention setting is validated, saved, shown as effective, and overrid
   assert.equal(reg().settings.keepSnapshots, 5, 'rejected values change nothing');
   process.env.LPM_KEEP_SNAPSHOTS = '2';
   assert.deepEqual((await w.mgr.state(null)).effectiveSettings, { keepSnapshots: 2, keepFromEnv: true });
+});
+
+// ---------- Unlink and Delete never leave dsh broken ----------
+
+const CORE = '@deepseek-ai/dsh-fake-core';
+const corePath = () => join(w.nm, '@deepseek-ai', 'dsh-fake-core');
+const coreLoads = () => existsSync(join(corePath(), 'package.json')) && existsSync(join(corePath(), 'lib/index.js'));
+const profileLoads = () => existsSync(join(w.profileDir, 'node_modules', 'lpm-npm', 'package.json'));
+const editRegistry = (change) => { const r = reg(); change(r); saveRegistry(w.env.registryFile, r); };
+const coreOffline = async (fn) => {
+  const tgz = join(w.fixtures, '@deepseek-ai__dsh-fake-core', '1.0.0.tgz');
+  const before = { offline: process.env.npm_config_offline, cache: process.env.npm_config_cache };
+  renameSync(tgz, `${tgz}.away`);
+  process.env.npm_config_offline = 'true';
+  process.env.npm_config_cache = join(w.base, 'npm-cache');
+  try { return await fn(); } finally {
+    for (const [k, v] of [['npm_config_offline', before.offline], ['npm_config_cache', before.cache]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    renameSync(`${tgz}.away`, tgz);
+  }
+};
+async function applyCore() {
+  await w.mgr.migrate({ name: CORE }, w.log);
+  await w.mgr.apply({ name: CORE }, w.log);
+}
+
+for (const [what, damage] of [['missing', (b) => rmSync(b, { recursive: true })], ['empty', (b) => { rmSync(b, { recursive: true }); mkdirSync(b); }]]) {
+  test(`Unlink of a built-in plugin offline with a ${what} backup keeps the current package in place`, async () => {
+    await applyCore();
+    damage(reg().plugins[CORE].core.backup);
+
+    await coreOffline(() => assert.rejects(w.mgr.restore({ name: CORE }, w.log)));
+    assert.ok(coreLoads(), 'dsh can still load the package');
+    assert.equal(reg().plugins[CORE].applied, true);
+
+    await w.mgr.restore({ name: CORE }, w.log);                 // back online
+    assert.ok(coreLoads() && !lstatSync(corePath()).isSymbolicLink());
+    assert.equal(reg().plugins[CORE].applied, false);
+  });
+}
+
+test('Unlink of a built-in plugin with no backup and no recorded version refuses and keeps the current package', async () => {
+  await applyCore();
+  editRegistry((r) => { delete r.plugins[CORE].core.backup; delete r.plugins[CORE].core.originalVersion; });
+
+  await assert.rejects(w.mgr.restore({ name: CORE }, w.log), /nothing was changed.*[Rr]einstall dsh/);
+  assert.ok(coreLoads(), 'dsh can still load the package');
+  assert.deepEqual(readdirSync(join(w.nm, '@deepseek-ai')).filter((x) => x.startsWith('.')), [], 'no staging folder left');
+});
+
+test('Delete refuses while dsh still uses a plugin the record calls not applied, and Unlink then works', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  editRegistry((r) => { r.plugins['lpm-npm'].applied = false; });
+
+  await assert.rejects(w.mgr.deletePlugin({ name: 'lpm-npm', confirmName: 'lpm-npm' }, w.log), (e) => e.code === 'NOT_UNLINKED' && /Unlink it first/.test(e.message));
+  assert.ok(profileLoads() && existsSync(w.env.stableLink('lpm-npm')), 'nothing removed');
+  assert.equal(reg().plugins['lpm-npm'].applied, true, 'the card now tells the truth');
+
+  await w.mgr.restore({ name: 'lpm-npm' }, w.log);
+  await w.mgr.deletePlugin({ name: 'lpm-npm', confirmName: 'lpm-npm' }, w.log);
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], '^1.0.0');
+});
+
+test('Delete refuses when only node_modules still points at the deployment', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  const file = join(w.profileDir, 'package.json');
+  writeFileSync(file, JSON.stringify({ name: 'dsh-profile-web', private: true, dependencies: { 'lpm-npm': '^1.0.0' } }));
+  editRegistry((r) => { r.plugins['lpm-npm'].applied = false; });
+
+  await assert.rejects(w.mgr.deletePlugin({ name: 'lpm-npm', confirmName: 'lpm-npm' }, w.log), (e) => e.code === 'NOT_UNLINKED');
+  assert.ok(profileLoads());
+});
+
+test('Delete after a registry rebuild leaves a live built-in override in place', async () => {
+  await applyCore();
+  writeFileSync(w.env.registryFile, '{oops');
+  await w.mgr.repair(w.log);
+
+  await assert.rejects(w.mgr.deletePlugin({ name: CORE, confirmName: CORE }, w.log), (e) => e.code === 'NOT_UNLINKED');
+  assert.ok(coreLoads(), 'no dangling link');
+  assert.equal(reg().plugins[CORE].applied, true);
 });

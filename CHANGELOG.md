@@ -4,6 +4,8 @@
 
 ### Fixed
 - **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.
+- **Delete** checks what dsh really loads, not only the record (for example after a registry rebuild). A plugin dsh still uses is not deleted: its card shows **Applied**, so you can **Unlink** first.
+- **Unlink** of a built-in plugin builds the replacement before removing your version. Offline, or with no usable backup, it fails and dsh keeps the package it has.
 - A partly failed **Apply** now records what dsh will actually load. If it failed after switching to the new commit, the card shows **Applied** with that commit (so **Unlink** works and **Delete** is refused); a built-in package the Apply had moved aside is put back.
 - **Migrate keeps hand edits for git-origin plugins too.** Edits made to the installed copy are committed onto `local`; publishing differences (files a package does not ship, a rewritten `package.json`) are not mistaken for edits when the published copy can be fetched.
 - A real installed folder is copied to `.backup/` before Apply, Reapply all, Unlink or a crash revert replaces it, and a new backup of a built-in package no longer overwrites an earlier one.
