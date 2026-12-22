@@ -31,19 +31,10 @@ function installPlugin() {
 }
 
 async function openLocalPlugins(page) {
+  // Onboarding dialogs can appear late; dismiss them whenever they do, without entering any credentials.
+  const onboarding = page.getByRole('dialog').getByRole('button', { name: /^(OK|Continue)$/ });
+  await page.addLocatorHandler(onboarding, () => onboarding.last().click());
   await page.goto(url);
-  for (let i = 0; i < 8; i++) { // dismiss onboarding without entering any credentials
-    const dialog = page.locator('[role=dialog]');
-    if ((await dialog.count()) === 0) break;
-    for (const name of [/^OK$/, /^Continue$/, /close/i]) {
-      const button = dialog.last().getByRole('button', { name });
-      if ((await button.count()) > 0) {
-        await button.first().click();
-        await page.waitForTimeout(500);
-        break;
-      }
-    }
-  }
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: /^Settings/ }).click();
   await page.getByRole('dialog').getByText('Local Plugins', { exact: true }).click();
