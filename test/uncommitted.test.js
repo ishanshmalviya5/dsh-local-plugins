@@ -109,7 +109,7 @@ test('the refused operation says it is safe and what to do next', async () => {
   const op = ops.start('apply', NAME, (log) => w.mgr.apply({ name: NAME }, log), { action: 'apply', body: { name: NAME } });
   await op.promise;
   assert.equal(op.errorCode, 'UNCOMMITTED_EDITS');
-  assert.match(op.advice.safe, /still active/);
+  assert.match(op.advice.safe, /Nothing was changed/);
   assert.match(op.advice.next, /Commit/);
 });
 
