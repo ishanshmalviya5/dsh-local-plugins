@@ -97,6 +97,8 @@ node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --reset
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>
 
 **Unlink (restore original)** gives dsh the original, untouched plugin again. Your version stays listed (as **Not applied**), so you can switch it back on with **Apply** whenever you like.
+
+With several dsh profiles, Unlink it in each profile that runs your version; Delete is refused until then.
 </details>
 
 <details><summary><b>I want to remove a plugin from the list</b></summary>

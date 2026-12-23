@@ -5,6 +5,7 @@
 ### Fixed
 
 - A crash revert no longer links back in a plugin you removed with `dsh plugin remove`; it stays out and shows as Link lost.
+- **Unlink** and **Delete** respect other dsh profiles: Unlink is refused in a profile that does not run your version while another does (it installed the plugin there), and Delete is refused while another profile runs it (it removed the version that profile loads).
 
 ## 0.4.0 — 2026-12-23
 
