@@ -203,15 +203,23 @@ function CleanupModal({ run, onClose }) {
 }
 
 /** Typed confirmation: stop tracking a plugin; the repo moves to the trash and can be moved back. */
-function DeleteModal({ plugin, run, onClose }) {
+function DeleteModal({ plugin, trashDir, run, onClose }) {
   const [typed, setTyped] = useState('');
-  return h(Modal, { open: true, onClose, title: `Delete local plugin ${plugin.name}?`, closeLabel: 'Close',
+  return h(Modal, { open: true, onClose, title: plugin.self ? 'Delete Local Plugins entirely?' : `Delete local plugin ${plugin.name}?`, closeLabel: 'Close',
     footer: h('div', { style: c.row },
       h(Button, { variant: 'ghost', onClick: onClose }, 'Cancel'),
       h(Button, { variant: 'primary', disabled: typed !== plugin.name, onClick: () => { run('delete', { name: plugin.name, confirmName: typed }); onClose(); } }, 'Delete')) },
   h('div', { style: { fontSize: 13, lineHeight: 1.6 } },
-    h('p', { style: { marginTop: 0 } }, 'This stops tracking the plugin. dsh is not affected (it already has the original back).'),
-    h('p', null, 'Your repo, with every commit and stash, is ', h('strong', null, 'moved to the trash folder'), ' (not deleted) and can be moved back; deployment snapshots are removed because they can be rebuilt.'),
+    plugin.self
+      ? [
+        h('p', { key: 'what', style: { marginTop: 0 } }, 'Every other plugin goes back to stock first. Then Local Plugins is removed from dsh.'),
+        h('p', { key: 'where' }, 'All your repos, with every commit and stash, are ', h('strong', null, 'moved to the trash folder'), ' (not deleted):'),
+        h('div', { key: 'path', style: c.mono, 'data-testid': 'lp-delete-trash' }, trashDir),
+      ]
+      : [
+        h('p', { key: 'what', style: { marginTop: 0 } }, 'This stops tracking the plugin. dsh is not affected (it already has the original back).'),
+        h('p', { key: 'where' }, 'Your repo, with every commit and stash, is ', h('strong', null, 'moved to the trash folder'), ' (not deleted) and can be moved back; deployment snapshots are removed because they can be rebuilt.'),
+      ],
     h('p', null, `Type ${plugin.name} to confirm:`),
     h('input', { style: { ...c.input, width: '100%' }, value: typed, placeholder: plugin.name, onChange: (e) => setTyped(e.target.value), 'data-testid': 'lp-delete-input' })));
 }
@@ -306,7 +314,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       allows('apply') && fixedSinceCrash && !p.untouched && h(Button, { size: 'sm', variant: st?.primary === 'apply' || !st ? 'primary' : 'outline', disabled: busy || Boolean(p.pending), onClick: () => (p.kind === 'core' && !p.applied ? openModal({ kind: 'confirm', title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run('apply', { name: p.name }) }) : run('apply', { name: p.name })) }, p.applied ? 'Apply latest commit' : 'Apply'),
       p.update?.available && allows('update') && h(Button, { size: 'sm', variant: st?.primary === 'update' ? 'primary' : 'outline', disabled: busy, onClick: () => run('update', { name: p.name }) }, 'Update'),
       p.applied && !p.self && allows('restore') && h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => openModal({ kind: 'confirm', title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === 'core' ? 'dsh goes back to the built-in package that shipped with it.' : 'dsh reinstalls the original version spec it had before (for example ^1.0.0).'} Your local repo stays tracked${p.pending ? ', and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back.' : ' — click Apply to switch back.'}`, action: () => run('restore', { name: p.name }) }) }, 'Unlink (restore original)'),
-      allows('delete') && !p.applied && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'delete', plugin: p }), 'data-testid': `lp-delete-${p.name}` }, 'Delete…'),
+      allows('delete') && (p.self || !p.applied) && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'delete', plugin: p }), 'data-testid': `lp-delete-${p.name}` }, p.self ? 'Delete Local Plugins…' : 'Delete…'),
       allows('commit') && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'commit', plugin: p }) }, 'Commit'),
       allows('rollback') && !p.disabled && h(Button, { size: 'sm', variant: st?.primary === 'rollback' ? 'outline' : 'ghost', disabled: busy, onClick: () => openModal({ kind: 'rollback', plugin: p }) }, 'Deploy exact commit…'),
       allows('work') && !p.pending && !p.disabled && h(Button, {
@@ -570,7 +578,7 @@ function LocalPluginsSection({ store, host, close }) {
         : modal.kind === 'rollback' ? h(RollbackModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
           : modal.kind === 'features' ? h(FeaturesModal, { plugin: modal.plugin, host, close, onClose: () => setModal(null) })
             : modal.kind === 'deps' ? h(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
-              : modal.kind === 'delete' ? h(DeleteModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
+              : modal.kind === 'delete' ? h(DeleteModal, { plugin: modal.plugin, trashDir: s.env.trashDir, onClose: () => setModal(null), run })
                 : modal.kind === 'cleanup' ? h(CleanupModal, { onClose: () => setModal(null), run })
               : h(ConfirmModal, { ...modal, onClose: () => setModal(null) });
 

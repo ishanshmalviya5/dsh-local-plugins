@@ -2,10 +2,10 @@
 // changes, and can be deleted entirely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeWorld, writePkg } from './helpers.js';
+import { g, makeWorld, writePkg } from './helpers.js';
 import { createManager } from '../lib/actions.js';
 
 const SELF = 'dsh-local-plugins';
@@ -80,4 +80,44 @@ test('an Apply that would break the manager is refused and the working one stays
     await w.mgr.commit({ name: SELF }, w.log);
   }
   assert.equal((await w.card()).deployedSha, deployedSha);
+});
+
+test('deleting Local Plugins returns every plugin to stock and keeps every repo in the trash', async (t) => {
+  const w = await freshInstall(t);
+  await w.mgr.migrate({ name: 'lpm-npm' }, w.log);
+  writeFileSync(join(w.env.repoDir('lpm-npm'), 'mine.js'), 'export const mine = 1;\n');
+  await w.mgr.commit({ name: 'lpm-npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  await w.mgr.migrate({ name: '@deepseek-ai/dsh-fake-core' }, w.log);
+  await w.mgr.apply({ name: '@deepseek-ai/dsh-fake-core' }, w.log);
+  edit(w, 'lib/index.js', (s) => `${s}\n// mine\n`);
+  await commitAndApply(w);
+  const names = ['lpm-npm', '@deepseek-ai/dsh-fake-core', SELF];
+  const heads = Object.fromEntries(names.map((n) => [n, g(w.env.repoDir(n), 'rev-parse', 'local')]));
+
+  await assert.rejects(w.mgr.deletePlugin({ name: SELF, confirmName: 'no' }, w.log), /type the plugin name/);
+  const { trash } = await w.mgr.deletePlugin({ name: SELF, confirmName: SELF }, w.log);
+
+  const deps = JSON.parse(w.read(join(w.profileDir, 'package.json'))).dependencies;
+  assert.equal(deps['lpm-npm'], '^1.0.0');
+  assert.equal(deps[SELF], undefined, 'Local Plugins is out of dsh');
+  assert.ok(!lstatSync(join(w.nm, '@deepseek-ai', 'dsh-fake-core')).isSymbolicLink());
+  for (const n of names) {
+    assert.ok(!existsSync(w.env.repoDir(n)), n);
+    assert.equal(g(join(trash, n.replace('/', '__')), 'rev-parse', 'local'), heads[n], n);
+  }
+  const state = await w.mgr.state();
+  assert.deepEqual(state.plugins, []);
+  assert.ok(state.restartNeeded);
+  assert.ok(state.notices.some((n) => n.message.includes(trash)));
+});
+
+test('Local Plugins is not deleted while another plugin cannot be returned to stock', async (t) => {
+  const w = await freshInstall(t);
+  await w.mgr.migrate({ name: 'lpm-npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  writeFileSync(join(w.dshRoot, 'lib', 'bin.js'), 'process.exit(1);\n'); // `dsh plugin` fails
+  await assert.rejects(w.mgr.deletePlugin({ name: SELF, confirmName: SELF }, w.log), /Nothing was moved to the trash/);
+  assert.ok(existsSync(w.env.repoDir('lpm-npm')) && existsSync(w.env.repoDir(SELF)));
+  assert.equal((await w.mgr.state()).plugins.length, 2);
 });

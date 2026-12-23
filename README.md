@@ -71,6 +71,8 @@ If dsh won't start at all, run this in a terminal to put every original plugin b
 <details><summary><b>I want to remove a plugin from the list</b></summary>
 
 **Unlink** it first, then **Delete…** and type its name. Your work is moved to `~/.dsh/local-plugins/.trash/`, not erased. Move the folder back and press **Repair installation** to bring it back.
+
+Local Plugins lists itself too, and has no Unlink. **Delete Local Plugins…** removes it entirely: every other plugin goes back to the original first, and all your repos are moved to that trash folder.
 </details>
 
 <details><summary><b>I don't know what state things are in</b></summary>
