@@ -60,7 +60,7 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 
 <details><summary><b>dsh was upgraded</b></summary>
 
-At the first start every plugin goes back to stock, so dsh works straight away. A plugin with changes of yours then offers **Reapply**: one click commits any uncommitted edits, opens an agent and sends it the prompt. Review its commit, then **Apply**. If you have changed Local Plugins itself, its Reapply starts without a click at the first page load.
+At the first start every plugin goes back to stock, so dsh works straight away. A plugin with changes of yours then offers **Reapply**: one click commits any uncommitted edits, opens an agent and sends it the prompt. Review its commit, then **Apply**. If you have changed Local Plugins itself, its Reapply starts without a click once dsh has been restarted and a page is open.
 </details>
 
 <details><summary><b>A change made things worse</b></summary>
