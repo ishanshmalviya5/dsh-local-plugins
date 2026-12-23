@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Commit waits for a running Reapply.** While the agent works, the card no longer offers **Commit** and the request is refused, so a half-rebuilt tree is not saved. The agent still commits with git.
+- **A reinstall with an exact version pin gets your version back** after an Update too, instead of showing **Link lost**.
 
 ## 0.4.0 — 2026-12-23
 
