@@ -151,3 +151,12 @@ test('inspectGit answers every question in one place, for every kind of origin',
   assert.equal((await inspectGit(w.env, { ...pinned, source: { ...pinned.source, pin: { kind: 'tag', ref: 'v1' } } })).track, 'tag');
   assert.equal((await inspectGit(w.env, { ...pinned, source: { ...pinned.source, track: 'branch' } })).track, 'branch');
 });
+
+test('saving another override drops the "verified" result of the one before', async () => {
+  makeTarball(w.fixtures, 'lpm-ver', '1.0.0', { 'index.js': 'export const v = 1;\n' });
+  await w.mgr.addNew({ input: 'lpm-ver' }, w.log);
+  await w.mgr.applyDep({ name: 'lpm-ver', dep: 'dep-local', range: localDep('dep-local'), allowScripts: true }, w.log);
+  assert.equal(reg().plugins['lpm-ver'].overrideCheck.ok, true);
+  await w.mgr.setDep({ name: 'lpm-ver', dep: 'dep-local', range: localDep('dep-local-2', '2.0.0') }, w.log);
+  assert.equal(reg().plugins['lpm-ver'].overrideCheck, undefined);
+});
