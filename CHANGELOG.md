@@ -5,6 +5,7 @@
 ### Fixed
 - **Commit waits for a running Reapply.** While the agent works, the card no longer offers **Commit** and the request is refused, so a half-rebuilt tree is not saved. The agent still commits with git.
 - **A reinstall with an exact version pin gets your version back** after an Update too, instead of showing **Link lost**.
+- **Upgrading Local Plugins with `dsh plugin add` updates its repo.** At the next start the installed release becomes `upstream`; with no commits of your own `local` follows it, otherwise the card offers **Update**. Your old version is not switched back over it.
 
 ### Documentation
 - [Troubleshooting](docs/troubleshooting.md) says how to Unlink a git plugin added before 0.4.0 whose original spec a registry rebuild cannot recover. It is not recorded anywhere reliable, so it is not guessed.
