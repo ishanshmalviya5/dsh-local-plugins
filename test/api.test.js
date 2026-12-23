@@ -162,6 +162,7 @@ test('state carries the API version; a malformed registry is reported through it
     'agentDraft', 'cleanupPreview', 'commits', 'diskUsage', 'dismissNotice', 'dismissProblems',
     'featureDraft', 'features', 'history', 'installed', 'op', 'recordWorkSession',
     'restart', 'setSettings', 'state',
+    'claimReapply', 'reapplyDraft', 'reapplyFailed', 'reapplyStarted',
   ].sort());
   mkdirSync(w.env.root, { recursive: true });
   writeFileSync(w.env.registryFile, '{ broken');

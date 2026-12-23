@@ -37,6 +37,10 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `recordWorkSession` | `{ name, sessionId, base? }` | Bind the newly-created dsh Work-on-it session to the current `local` commit. When the client supplies `base`, the server refuses a stale handoff. Only one Work-on-it capture may be pending per plugin; explicit `ref` deploys do not consume it. |
 | `features` | `{ name }` | Private captured Work-on-it feature metadata and artifact paths for one plugin. Raw patch/session content is never inlined into the response. |
 | `featureDraft` | `{ name, featureIds: string[] }` | `{ path, text }` — a Creator-mode prompt for replaying the selected immutable feature artifacts. Unknown or cross-plugin IDs are rejected. |
+| `reapplyDraft` | `{ name }` | `{ path, text }` — the prompt for Reapply: your commits, captured features, the old and new dsh and the latest release. Refused when there is nothing to Reapply. |
+| `claimReapply` | `{ name }` | `{ claimed }` — lets one page start the automatic Reapply of Local Plugins. |
+| `reapplyStarted` | `{ name, sessionId }` | Records the agent session; its last turn decides whether the Reapply finished or failed. |
+| `reapplyFailed` | `{ name, error }` | Records why no agent could be started; the Attention card shows it. |
 | `op` | `{ id }` | the operation (`status`, `log`, `error`, `errorCode`, `needsTrust`, `request`, `durationMs`). |
 | `history` | — | `{ operations[] }` newest first (no logs inline; `op` returns one with its log) |
 | `diskUsage` | — | `{ plugins{ name: { repo, snapshots, snapshotCount, worktrees, backups, total } }, trash, total }` (measured on demand) |
@@ -55,6 +59,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `check` | `{ names? }` | Look for updates; read-only. |
 | `prepareSquash` | `{ name }` | Refresh and advance only `upstream` for the latest-release squash flow; `local` and the live deployment are untouched. |
 | `prepareFeatures` | `{ name }` | Refresh only `upstream` for an isolated feature replay. If `local` still lacks upstream, the normal Update-available state is preserved. |
+| `prepareReapply` | `{ name }` | Commit uncommitted edits and refresh only `upstream` before a Reapply. |
 | `update` | `{ name, allowScripts?, alwaysAllow? }` | Merge the origin into `local` in a separate worktree. Result `merged`, `conflict` or `up-to-date`. |
 | `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. `finish` needs every conflicted file marked resolved in the update worktree (`git add` / `git rm`). |
 | `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
