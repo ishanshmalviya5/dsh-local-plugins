@@ -1,9 +1,9 @@
 // After a dsh upgrade every plugin is returned to stock, keeping repos and commits (#29, #44, ADR 0003).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { g, makeGitOrigin, makeTarball, makeWorld } from './helpers.js';
+import { g, makeGitOrigin, makeTarball, makeWorld, writePkg } from './helpers.js';
 import { loadRegistry } from '../lib/registry.js';
 import { createEnv } from '../lib/env.js';
 import { createManager } from '../lib/actions.js';
@@ -84,3 +84,38 @@ test('a plugin that cannot be returned to stock is named, and tried again at the
   assert.doesNotMatch(spec('lpm-npm'), /^link:/);
   assert.equal(reg().plugins['lpm-npm'].needsReset, undefined);
 });
+
+const CORE = '@deepseek-ai/dsh-fake-core';
+const corePath = () => join(w.nm, '@deepseek-ai', 'dsh-fake-core');
+async function appliedCore() {
+  await w.mgr.startup(w.log);
+  await w.mgr.migrate({ name: CORE }, w.log);
+  await applyEdit(CORE, 'lib/mine.js');
+}
+/** The upgraded dsh: it depends on `version` of the built-in package. */
+function shipCore(version) {
+  makeTarball(w.fixtures, CORE, version, { 'package.json': { name: CORE, version }, 'lib/index.js': `export const v = "${version}";\n` });
+  writePkg(w.dshRoot, { 'package.json': { name: '@deepseek-ai/dsh', version, dependencies: { [CORE]: version } } });
+}
+const stock = () => {
+  assert.ok(!lstatSync(corePath()).isSymbolicLink());
+  return JSON.parse(w.read(join(corePath(), 'package.json'))).version;
+};
+
+for (const [how, upgradeFolder] of [
+  ['the new dsh brought its own folder', () => { rmSync(corePath()); writePkg(corePath(), { 'package.json': { name: CORE, version: '1.1.0' }, 'lib/index.js': 'new\n' }); }],
+  ['our link is still in the upgraded dsh', () => {}],
+]) {
+  test(`a built-in plugin returns to the one shipped with the new dsh when ${how}`, async () => {
+    await appliedCore();
+    const mine = head(CORE);
+    shipCore('1.1.0');
+    upgradeFolder();
+    const mgr = on('1.1.0');
+    await mgr.startup(w.log);
+    assert.equal(stock(), '1.1.0', 'not the backup of the old dsh');
+    assert.equal(head(CORE), mine);
+    assert.equal(reg().plugins[CORE].applied, false);
+    assert.equal((await mgr.state(null)).plugins[0].status.id === 'LINK_LOST', false);
+  });
+}
