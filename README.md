@@ -55,14 +55,14 @@ When something needs you (a restart, a conflicted, broken or disabled plugin, a 
 
 1. In a terminal (replace `web` with your profile name if you use another):
    ```bash
-   dsh plugin --profile web add "github:ishanshmalviya5/dsh-local-plugins#v0.4.0"
+   dsh plugin --profile web add dsh-local-plugins@0.4.1
    ```
 2. Restart dsh web.
 3. Open **Settings → Local Plugins**.
 
-You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compatibility--dsh-local-plugins-040)).
+You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compatibility--dsh-local-plugins-041)).
 
-**Don't install it from npm yet.** npm still has 0.3.0, which does not work on dsh 0.3. Until 0.4.0 is published there, use the command above; to move to a later release, run it again with that release's tag.
+You can also install a release straight from GitHub: `dsh plugin --profile web add "github:ishanshmalviya5/dsh-local-plugins#v0.4.1"`. Use 0.4.1 or newer: 0.3.0 and older do not work on dsh 0.3.
 
 ## Your first customization
 
@@ -144,7 +144,7 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 
 How this is guaranteed: [Security](docs/security.md) · [Recovery](docs/recovery.md) · [How it works](docs/architecture.md).
 
-## Compatibility — dsh-local-plugins 0.4.0
+## Compatibility — dsh-local-plugins 0.4.1
 
 | Where | Status |
 |---|---|
