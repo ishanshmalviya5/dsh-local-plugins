@@ -28,7 +28,7 @@ Status is what has actually been demonstrated, not what is intended. **Shown** =
 | Symlink targets validated | Shown | `swapLink` tests; `security.test.js` "stable link can never point outside managed storage" |
 | API authenticated | Shown | `api.test.js` auth matrix (fails closed); e2e scenario 1 (401) |
 | Secrets excluded from logs | Shown | `process.test.js` redaction + child output + ops log |
-| Build execution security documented | Shown | `docs/security.md`, README "Read this first" |
+| Build execution security documented | Shown | `docs/security.md` "read this first", README "You stay in control" |
 
 ## UX
 | Criterion | Status | Evidence |
@@ -65,10 +65,9 @@ Status is what has actually been demonstrated, not what is intended. **Shown** =
 3. *No operation silently destroys committed work or the original dsh installation.* — originals go to `.backup`, deleted repos to `.trash`, user work to stash + rescue branch before any revert, `local` is rewritten only by the opt-in Squash agent, and only after a backup branch exists and the code is verified unchanged, tamper-proof path checks.
 
 ## Where the release stands
-0.4.0 is prepared on `release/0.4.0`; it is not tagged or published.
+0.3.1 and 0.4.0 are merged, tagged and released on GitHub (2026-12-23). Neither is on npm yet, where the latest version is 0.3.0, which does not work on dsh 0.3.
 
-**Publish 0.3.1 before 0.4.0.** The latest version on npm is 0.3.0, which does not work on dsh 0.3.
-
-Done: 0.2.0, 0.2.1 and 0.3.0 are released. Still open:
+Still open:
+* Publish to npm, **0.3.1 before 0.4.0**.
 * An end-to-end run on a Linux machine, so the compatibility table can say more than "unit tests and package validation pass in CI".
 * Widening `engines` / `os` only after that run.
