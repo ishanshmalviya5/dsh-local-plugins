@@ -30,7 +30,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 
 | Action | Body | `value` |
 |---|---|---|
-| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
+| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, problems[ { id, kind: restart\|conflict\|broken\|disabled, plugin?, text, dismissed } ], upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
 | `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
@@ -43,6 +43,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `cleanupPreview` | — | `{ executed:false, snapshots[ { kind: snapshot\|worktree, name, bytes, plugin? } ], bytes }` — what `cleanup` would remove |
 | `setSettings` | `{ keepSnapshots }` | `{ keepSnapshots }` (1–20; `state.effectiveSettings` shows the value in force and whether `LPM_KEEP_SNAPSHOTS` overrides it) |
 | `dismissNotice` | `{ id }` | `{ dismissed }` |
+| `dismissProblems` | `{ ids }` (ids from `state.problems`) | `{ dismissed }`. Saved until the problem is solved. |
 | `restart` | — | `{ restarting, port }`; `409 BUSY` while an operation runs. |
 
 ## Background actions

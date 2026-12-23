@@ -1,7 +1,7 @@
 // dsh-local-plugins web client:
 //   - Settings → "Local Plugins": list, add/migrate, update/conflicts, apply/restore,
 //     commit, rollback, dependency overrides, Reapply all, Restart
-//   - shell overlay: crash popup and update-available toast
+//   - shell overlay: Attention card, crash popup and update-available toast
 //   - "Work on it" / "Fix with agent": a new dsh session (Creator mode, the `cordis` preset) in the
 //     plugin folder with a prefilled, unsent draft
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,6 +25,8 @@ const c = {
   muted: { color: 'var(--dsw-alias-label-tertiary,#8b93a1)', fontSize: 12, lineHeight: 1.5 },
   card: { border: '1px solid var(--dsw-alias-border-l2,#e5e7eb)', borderRadius: 12, padding: '12px 14px', marginTop: 10, background: 'var(--dsw-alias-bg-layer-1,#fff)' },
   row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  // below dsh's dialogs, so it never covers one
+  attention: { position: 'fixed', top: 56, right: 16, zIndex: 40, width: 320, pointerEvents: 'auto', border: '1px solid var(--dsw-alias-border-l2,#e5e7eb)', borderLeft: '4px solid var(--dsw-alias-state-warn-primary,#b45309)', borderRadius: 12, padding: '12px 14px', background: 'var(--dsw-alias-bg-layer-1,#fff)', boxShadow: '0 6px 24px rgba(0,0,0,.14)', fontSize: 13, lineHeight: 1.5 },
   banner: (tone) => ({
     borderLeft: `4px solid ${tone === 'warn' ? 'var(--dsw-alias-state-warn-primary,#b45309)' : tone === 'error' ? 'var(--dsw-alias-state-error-primary,#dc2626)' : 'var(--dsw-alias-brand-primary,#4f6ef7)'}`,
     background: 'var(--dsw-alias-bg-layer-2,#f3f4f6)', borderRadius: 8, padding: '10px 12px', marginTop: 10, fontSize: 13, lineHeight: 1.5,
@@ -507,11 +509,40 @@ function ConfirmModal({ title, body, action, onClose }) {
   h('div', { style: { fontSize: 13, lineHeight: 1.6 } }, body));
 }
 
+function useRestart(bootId, onError) {
+  const [restarting, setRestarting] = useState(false);
+  async function restart() {
+    setRestarting(true);
+    try {
+      await call('restart');
+      // reload once a *new* server process answers (its bootId differs)
+      const started = Date.now();
+      const poll = async () => {
+        try {
+          const next = await call('state', {}, { timeoutMs: 3000 });
+          if (next.bootId && next.bootId !== bootId) { location.reload(); return; }
+        } catch { /* down or restarting */ }
+        if (Date.now() - started > 120000) {
+          setRestarting(false);
+          onError('dsh web did not come back within 2 minutes — check the restart log in $DSH_HOME/logs.');
+          return;
+        }
+        setTimeout(poll, 1000);
+      };
+      setTimeout(poll, 1000);
+    } catch (err) {
+      setRestarting(false);
+      onError(err.message);
+    }
+  }
+  return [restarting, restart];
+}
+
 function LocalPluginsSection({ store, host, close }) {
   const { snapshot: s, error } = useStore(store);
   const [notice, setNotice] = useState(null);
   const [modal, setModal] = useState(null);
-  const [restarting, setRestarting] = useState(false);
+  const [restarting, restart] = useRestart(s?.bootId, (text) => setNotice({ tone: 'error', text }));
   const [workBusy, setWorkBusy] = useState(false);
   const workLatch = useRef(false);
   const compatibility = negotiateCompatibility(s?.contract, EXPECTED_API, host.capabilities);
@@ -531,32 +562,6 @@ function LocalPluginsSection({ store, host, close }) {
     } finally {
       workLatch.current = false;
       setWorkBusy(false);
-    }
-  }
-
-  async function restart() {
-    setRestarting(true);
-    try {
-      const before = s.bootId;
-      await call('restart');
-      // reload once a *new* server process answers (its bootId differs)
-      const started = Date.now();
-      const poll = async () => {
-        try {
-          const next = await call('state', {}, { timeoutMs: 3000 });
-          if (next.bootId && next.bootId !== before) { location.reload(); return; }
-        } catch { /* down or restarting */ }
-        if (Date.now() - started > 120000) {
-          setRestarting(false);
-          setNotice({ tone: 'error', text: 'dsh web did not come back within 2 minutes — check the restart log in $DSH_HOME/logs.' });
-          return;
-        }
-        setTimeout(poll, 1000);
-      };
-      setTimeout(poll, 1000);
-    } catch (err) {
-      setRestarting(false);
-      setNotice({ tone: 'error', text: err.message });
     }
   }
 
@@ -655,24 +660,46 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
   error && h('div', { style: { ...c.banner('error'), marginTop: 10 }, role: 'alert' }, `Could not open an agent session: ${error}`));
 }
 
-// Mounted in dsh's frame-wide `shell.overlay` slot: the crash popup, and a toast when a plugin has a
+// Stays until dismissed, and comes back when a problem is new. It never opens Settings.
+function AttentionCard({ store, snapshot, mutable }) {
+  const [error, setError] = useState(null);
+  const [restarting, restart] = useRestart(snapshot?.bootId, setError);
+  const problems = snapshot?.problems ?? [];
+  if (!problems.some((p) => !p.dismissed)) return null;
+  async function dismiss() {
+    try {
+      await call('dismissProblems', { ids: problems.map((p) => p.id) });
+      store.refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return h('div', { role: 'region', 'aria-label': 'Needs your attention', 'data-testid': 'lp-attention', style: c.attention },
+    h('strong', null, 'Needs your attention'),
+    h('ul', { style: { margin: '6px 0 0', paddingLeft: 18 } }, problems.map((p) => h('li', { key: p.id }, p.text))),
+    error && h('div', { style: c.banner('error'), role: 'alert' }, error),
+    h('div', { style: { ...c.row, marginTop: 10, justifyContent: 'flex-end' } },
+      problems.some((p) => p.kind === 'restart') && h(Button, { size: 'sm', variant: 'primary', disabled: !mutable || restarting || Boolean(snapshot.op), onClick: restart }, restarting ? 'Restarting…' : 'Restart dsh web'),
+      h(Button, { size: 'sm', variant: 'ghost', disabled: !mutable, onClick: dismiss }, 'Dismiss')));
+}
+
+// Mounted in dsh's frame-wide `shell.overlay` slot: the Attention card, the crash popup, and a toast when a plugin has a
 // new version. Each version is announced once per page load.
 function Notifications({ store, host }) {
   const { snapshot } = useStore(store);
+  const { mutable } = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities);
   const [seen, setSeen] = useState(() => new Set());
   const markSeen = (...ids) => setSeen((x) => new Set([...x, ...ids]));
   const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
-  if (popup) {
-    const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
-    return h(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) });
-  }
+  const card = h(AttentionCard, { key: 'attention', store, snapshot, mutable });
+  if (popup) return [card, h(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) })];
   const updates = (snapshot?.plugins ?? [])
     .filter((p) => p.update?.available)
     .map((p) => ({ name: p.name, id: `${p.name}@${p.update.target}` }))
     .filter((u) => !seen.has(u.id));
-  if (!updates.length) return null;
+  if (!updates.length) return card;
   const what = updates.length === 1 ? `Update available for ${updates[0].name}` : `Updates available for ${updates.map((u) => u.name).join(', ')}`;
-  return h(Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings → Local Plugins.`, holdMs: 8000, onDone: () => markSeen(...updates.map((u) => u.id)) });
+  return [card, h(Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings → Local Plugins.`, holdMs: 8000, onDone: () => markSeen(...updates.map((u) => u.id)) })];
 }
 
 export function apply(ctx) {

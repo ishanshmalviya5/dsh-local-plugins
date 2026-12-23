@@ -2,6 +2,9 @@
 
 ## 0.4.0
 
+### Added
+- **Attention card.** Problems that need you (a restart needed, a conflicted, broken or disabled plugin) are listed in one card on any dsh page, with **Restart dsh web** when a restart is needed. **Dismiss** is remembered until a new problem appears. A newer release is still announced by a short toast.
+
 ### Fixed
 - **Migrate keeps a git install on git.** A plugin installed from git at a `#tag`, `#branch` or `#commit` was silently migrated from npm. It is now migrated at that ref, or Migrate refuses and says why.
 - **Unlink after a registry rebuild** no longer installs `<name>@latest` for a git-origin plugin, which could fail or bring in an unrelated npm package. The original spec is now also recorded in the plugin's repo; for a repo added by an earlier release Unlink refuses and says how to reinstall the original yourself.
