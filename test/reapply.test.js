@@ -190,3 +190,34 @@ test('a newer Local Plugins you installed yourself is not switched back to your 
   await createManager(w.env, { selfDir }).startup(w.log);
   assert.equal(JSON.parse(readFileSync(join(w.profileDir, 'package.json'), 'utf8')).dependencies[SELF], '^9.0.0');
 });
+
+for (const [what, change] of [
+  ['removed with `dsh plugin remove`', () => {
+    writePkg(w.profileDir, { 'package.json': { dependencies: {} } });
+    rmSync(join(w.profileDir, 'node_modules', 'lpm-npm'), { recursive: true, force: true });
+  }],
+  ['replaced by another version by hand', () => {
+    reinstallProfile('lpm-npm', '2.0.0');
+    writePkg(join(w.profileDir, 'node_modules', 'lpm-npm'), { 'package.json': { name: 'lpm-npm', version: '2.0.0' } });
+  }],
+  ['moved to a newer release within the same range', () => {
+    reinstallProfile('lpm-npm', '^1.0.0');
+    writePkg(join(w.profileDir, 'node_modules', 'lpm-npm'), { 'package.json': { name: 'lpm-npm', version: '1.2.0' } });
+  }],
+]) {
+  test(`the next start leaves a plugin ${what} alone, shown as Link lost`, async () => {
+    await appliedNpm();
+    await appliedCore();
+    change();
+    reinstallCore();
+    const profile = readFileSync(join(w.profileDir, 'package.json'), 'utf8');
+    for (const start of [1, 2]) {
+      const mgr = createManager(w.env);
+      await mgr.startup(w.log);
+      assert.equal(readFileSync(join(w.profileDir, 'package.json'), 'utf8'), profile, `start ${start}`);
+      assert.equal(await status(mgr, 'lpm-npm'), 'LINK_LOST', `start ${start}`);
+      assert.equal(await status(mgr, CORE), 'APPLIED', 'the reinstalled one is switched back on');
+      mgr.cleanExit(); // the next start follows an ordinary restart, not a crash
+    }
+  });
+}
