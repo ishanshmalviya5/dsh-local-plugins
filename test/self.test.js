@@ -2,6 +2,7 @@
 // changes, and can be deleted entirely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeWorld, writePkg } from './helpers.js';
@@ -36,4 +37,47 @@ test('a fresh install lists Local Plugins with no changes and no Unlink', async 
   await assert.rejects(w.mgr.restore({ name: SELF }, w.log), /cannot be unlinked, only deleted/);
   await w.mgr.startup(w.log);
   assert.equal((await w.mgr.state()).plugins.length, 1, 'a second start adds nothing');
+});
+
+const edit = (w, file, change) => {
+  const path = join(w.env.repoDir(SELF), file);
+  writeFileSync(path, change(w.read(path)));
+};
+const commitAndApply = async (w) => {
+  await w.mgr.commit({ name: SELF }, w.log);
+  return w.mgr.apply({ name: SELF }, w.log);
+};
+
+test('a change to Local Plugins is committed and applied like any other', async (t) => {
+  const w = await freshInstall(t);
+  edit(w, 'lib/index.js', (s) => `${s}\n// mine\n`);
+  const { deployedSha } = await commitAndApply(w);
+  assert.equal(w.spec(), `link:${w.env.stableLink(SELF)}`);
+  const p = await w.card();
+  assert.equal(p.status.id, 'APPLIED');
+  assert.equal(p.deployedSha, deployedSha);
+});
+
+test('an Apply that would break the manager is refused and the working one stays', async (t) => {
+  const w = await freshInstall(t);
+  edit(w, 'lib/index.js', (s) => `${s}\n// mine\n`);
+  const { deployedSha } = await commitAndApply(w);
+  const live = () => readlinkSync(w.env.stableLink(SELF));
+  const before = live();
+  // every one of these parses, so only running it shows the break
+  const breaks = [
+    ['lib/index.js', (s) => `${s}\nmissing();\n`],
+    ['lib/index.js', (s) => s.replace('export function apply(ctx, config = {}) {', '$&\n  missing();')],
+    ['lib/actions.js', (s) => s.replace('async function state(ops, { fresh = false } = {}) {', '$&\n    missing();')],
+    ['client/client.js', (s) => `${s}\nmissing();\n`],
+  ];
+  for (const [file, change] of breaks) {
+    const good = w.read(join(w.env.repoDir(SELF), file));
+    edit(w, file, change);
+    await assert.rejects(commitAndApply(w), /would leave you without a working Local Plugins/, file);
+    assert.equal(live(), before);
+    edit(w, file, () => good);
+    await w.mgr.commit({ name: SELF }, w.log);
+  }
+  assert.equal((await w.card()).deployedSha, deployedSha);
 });
