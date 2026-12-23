@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, basename } from 'node:path';
 import { makeWorld, makeTarball, makeGitOrigin, g } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
@@ -115,6 +116,34 @@ test('profile plugin: migrate from npm, apply links the profile to the stable li
   assert.equal(after.dependencies['lpm-npm'], '^1.0.0', 'the spec the profile had, not @latest');
   assert.equal(reg().plugins['lpm-npm'].applied, false);
   assert.ok(existsSync(w.env.stableLink('lpm-npm')), 'snapshots kept for a fast re-apply');
+});
+
+// dsh 0.2 only supplies peers to link targets it saw at boot, so a snapshot made live
+// by a later link switch must find them itself.
+test('every snapshot made live resolves its @deepseek-ai peers to the copy in the dsh install', async () => {
+  const PEER = '@deepseek-ai/dsh-base';
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const repo = w.env.repoDir('lpm-npm');
+  const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  const peerDependencies = { [PEER]: '*', '@deepseek-ai/not-installed': '*', 'dep-x': '*' };
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ ...pkg, peerDependencies }));
+  g(repo, 'commit', '-qam', 'declare peers');
+  // as a plugin's own import would be resolved from the live snapshot
+  const resolved = (name) => realpathSync(createRequire(join(live('lpm-npm'), 'index.js')).resolve(`${name}/package.json`));
+  const runtimeCopy = realpathSync(join(w.nm, PEER, 'package.json'));
+
+  const first = (await w.mgr.apply({ name: 'lpm-npm' }, w.log)).deployedSha;
+  assert.equal(resolved(PEER), runtimeCopy);
+  assert.throws(() => resolved('@deepseek-ai/not-installed'), /Cannot find/);
+  assert.throws(() => resolved('dep-x'), /Cannot find/, 'only the runtime\'s own scope is linked');
+
+  // a snapshot built before these links existed gets them when it is made live again
+  rmSync(join(live('lpm-npm'), 'node_modules'), { recursive: true, force: true });
+  writeFileSync(join(repo, 'index.js'), 'export const line = "two";\n');
+  g(repo, 'commit', '-qam', 'two');
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm', sha: first }, w.log);
+  assert.equal(resolved(PEER), runtimeCopy);
 });
 
 test('npm update, clean: merged into local, nothing deployed until Apply', async () => {
