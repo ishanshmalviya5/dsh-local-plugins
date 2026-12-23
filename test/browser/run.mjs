@@ -152,14 +152,11 @@ async function runSpec(file, { index, version, prepared, attempt }) {
   const logFile = join(runsDir, String(index), 'dsh-web.log');
   const { child, url } = await startWeb(home, port, logFile, dshBin,
     { ...SERVER_ENV[file], ...(fakeModel ? fakeModelEnv(MODEL_PORT) : {}) });
-  const leftover = assertNoReferences(runRoot, prepared.root); // after deploy and start: still nothing points at the original
-  if (leftover.length) {
-    stopChild(child);
-    throw new Error(`copy ${index} points at the prepared dsh after deploy:\n  ${leftover.join('\n  ')}`);
-  }
-  log(`${file}: copy ${index} has no references to the prepared dsh`);
   let status;
-  try {
+  try { // from here on, whatever fails must not leave this dsh holding the port
+    const leftover = assertNoReferences(runRoot, prepared.root); // after deploy and start: still nothing points at the original
+    if (leftover.length) throw new Error(`copy ${index} points at the prepared dsh after deploy:\n  ${leftover.join('\n  ')}`);
+    log(`${file}: copy ${index} has no references to the prepared dsh`);
     const pw = spawnSync(join(REPO, 'node_modules', '.bin', 'playwright'),
       ['test', '-c', join(HERE, 'playwright.config.mjs'), '--retries=0', `--output=${join('playwright-results', version, file, String(attempt))}`, // one folder per run: Playwright empties its output folder
         join('test', 'browser', file)],
