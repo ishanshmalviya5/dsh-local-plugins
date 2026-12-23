@@ -28,7 +28,10 @@ test('Reapply sends the prompt with one click, per plugin', async ({ page }) => 
   await applyChange(page, settings, BROKEN);
   recordOlderDsh();
 
-  await page.goto(await startDsh(children, fakeModelEnv(port)));
+  const url = await startDsh(children, fakeModelEnv(port));
+  // the reset changes the profile, which reloads the page: open it once that is over
+  await expect.poll(() => [NAME, BROKEN].map((name) => registry().plugins[name].reapply?.status), { timeout: 90_000 }).toEqual(['pending', 'pending']);
+  await page.goto(url);
   settings = await openSettings(page); // the first-run notice was answered on the first dsh
   const broken = settings.getByTestId(`lp-card-${BROKEN}`);
   await expect(broken.getByTestId('lp-reapply')).toBeVisible({ timeout: 90_000 });
