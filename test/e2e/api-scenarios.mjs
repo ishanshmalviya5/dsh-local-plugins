@@ -285,17 +285,16 @@ await scenario(11, 'Core override: migrate dsh-llm-pi-ai, dep override, apply, r
   check(lstatSync(CORE_PATH).isSymbolicLink(), 're-applied for the upgrade test');
 });
 
-await scenario(12, 'dsh reinstall resets the core link → banner → Reapply all', async () => {
+await scenario(12, 'a reinstall of the same dsh is switched back on at the first start', async () => {
   execFileSync('rm', [CORE_PATH]);
   execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: NPM_PREFIX, stdio: 'ignore' });
   check(!lstatSync(CORE_PATH).isSymbolicLink(), 'reinstall replaced the symlink with a real dir');
   await restart();
-  const s = await state();
-  check(s.upgrade && s.upgrade.lost >= 1, `banner: ${JSON.stringify(s.upgrade)}`);
-  check(s.plugins.find((p) => p.name === CORE).linkLost, 'plugin marked Link lost');
-  const o = await opOk('reapplyAll', {});
-  check(lstatSync(CORE_PATH).isSymbolicLink(), 're-linked');
-  check((await state()).upgrade === null, `banner cleared (${o.result.summary.join('; ')})`);
+  let s = await state();
+  for (let i = 0; i < 120 && (s.op || !lstatSync(CORE_PATH).isSymbolicLink()); i++) { await sleep(500); s = await state(); }
+  check(lstatSync(CORE_PATH).isSymbolicLink(), 're-linked without a click');
+  check(s.upgrade === null, `no banner: ${JSON.stringify(s.upgrade)}`);
+  check(!s.plugins.find((p) => p.name === CORE).linkLost, 'not marked Link lost');
 });
 
 await scenario(13, 'Restart from the API returns on :3091', async () => {
