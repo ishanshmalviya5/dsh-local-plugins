@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { lstatSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { makeWorld, makeGitOrigin, writePkg, g } from './helpers.js';
 import { loadRegistry } from '../lib/registry.js';
 import { createEnv } from '../lib/env.js';
@@ -156,4 +157,36 @@ test('after a dsh version change built-ins are left stock and this is said, also
   mgr.boot();
   await mgr.reapplyAll(w.log);
   assert.ok(lstatSync(corePath()).isSymbolicLink(), 'a same-version reinstall restores it again');
+});
+
+test('the first start after a reinstall of the same dsh switches Running versions back on by itself (#45)', async () => {
+  await appliedNpm();
+  await appliedCore();
+  reinstallProfile('lpm-npm', '^1.0.0');
+  reinstallCore();
+  const mgr = createManager(w.env);
+  const { upgrade } = await mgr.startup(w.log);
+  assert.equal(upgrade, null);
+  assert.match(running('lpm-npm'), /"A"/);
+  assert.ok(lstatSync(corePath()).isSymbolicLink());
+  const state = await mgr.state(null);
+  assert.ok(state.restartNeeded);
+  assert.match(state.notices.map((n) => n.title).join(), /switched back on/);
+});
+
+test('a newer Local Plugins you installed yourself is not switched back to your old version', async () => {
+  const SELF = 'dsh-local-plugins';
+  reinstallProfile(SELF, '^0.3.1');
+  const installed = (version) => writePkg(join(w.profileDir, 'node_modules', SELF), { 'package.json': { name: SELF, version } });
+  installed('0.3.1');
+  const selfDir = fileURLToPath(new URL('..', import.meta.url));
+  const mgr = createManager(w.env, { selfDir });
+  await mgr.startup(w.log);
+  writeFileSync(join(repo(SELF), 'mine.js'), 'export const mine = 1;\n');
+  await mgr.commit({ name: SELF }, w.log);
+  await mgr.apply({ name: SELF }, w.log);
+  reinstallProfile(SELF, '^9.0.0');
+  installed('9.0.0');
+  await createManager(w.env, { selfDir }).startup(w.log);
+  assert.equal(JSON.parse(readFileSync(join(w.profileDir, 'package.json'), 'utf8')).dependencies[SELF], '^9.0.0');
 });
