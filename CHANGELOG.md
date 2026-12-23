@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A crash revert no longer links back in a plugin you removed with `dsh plugin remove`; it stays out and shows as Link lost.
+
 ## 0.4.0 — 2026-12-23
 
 Publish 0.3.1 first: npm has 0.3.0, which does not work on dsh 0.3.

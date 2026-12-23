@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -512,4 +512,18 @@ test('the emergency undo puts the original back over an unfinished revert, and n
   assert.equal(profilePkg()['lpm-npm'], '^1.0.0');
   assert.deepEqual((await boot()).health.crashed, []);
   assert.equal(profilePkg()['lpm-npm'], '^1.0.0', 'still the original');
+});
+
+test('a plugin removed with `dsh plugin remove` after a crash is not linked back in by the revert', async () => {
+  const sha = await applied();
+  await crash(await dshProcess());
+  execFileSync(process.execPath, [w.env.dsh.bin, 'plugin', '--profile', 'web', 'remove', 'lpm-npm'], { cwd: w.profileDir });
+  const next = await boot();
+  assert.deepEqual(next.health, { crashed: [], reverted: [], watching: [] });
+  assert.equal(profilePkg()['lpm-npm'], undefined);
+  assert.equal(existsSync(join(w.profileDir, 'node_modules', 'lpm-npm')), false);
+  const p = reg().plugins['lpm-npm'];
+  assert.equal(p.deployedSha, sha);
+  assert.equal(p.probation, null);
+  assert.equal(p.linkLost, true, 'shown as Link lost, like any plugin you removed');
 });
