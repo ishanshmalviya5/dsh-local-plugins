@@ -152,7 +152,7 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
     }
     return "unavailable";
   }
-  async function openAgent(draft, { navigate = true } = {}) {
+  async function openAgent(draft, { navigate = true, send = false } = {}) {
     const { workspaces, sessions, uiWorkspace, conversation, presets } = agentServices();
     if (!supportsAgentSessions({ workspaces, sessions, uiWorkspace, conversation, presets }) || !draft || typeof draft.path !== "string" || typeof draft.text !== "string") return "unavailable";
     const workspace = await workspaces.create({ path: draft.path });
@@ -167,11 +167,19 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
     try {
       const scope = reference?.ctx ?? sessions.scope(sessionId);
       if (scope === void 0) return "unavailable";
-      const input = conversation.input.for(scope);
-      if (typeof input?.setDraft !== "function") return "unavailable";
-      input.setDraft(draft.text);
-      if (navigate) uiWorkspace.openSession(sessionId);
-      else unshown.set(sessionId, reference);
+      if (send) {
+        const session = sessions.sessionOf?.(scope) ?? sessions.binding?.(sessionId)?.session;
+        if (typeof session?.prompt !== "function") return "unavailable";
+        const sent = await session.prompt([{ type: "text", text: draft.text }], "queue");
+        if (!sent?.ok) throw new Error(`the prompt was not accepted: ${sent?.error?.message ?? "unknown error"}`);
+        if (navigate) uiWorkspace.openSession(sessionId);
+      } else {
+        const input = conversation.input.for(scope);
+        if (typeof input?.setDraft !== "function") return "unavailable";
+        input.setDraft(draft.text);
+        if (navigate) uiWorkspace.openSession(sessionId);
+        else unshown.set(sessionId, reference);
+      }
     } finally {
       if (unshown.get(sessionId) !== reference) release(reference);
     }
@@ -358,6 +366,28 @@ async function openFeatureAgent({
   close?.();
   return sessionId;
 }
+async function openReapplyAgent({
+  name: name2,
+  host,
+  navigate = true,
+  request = call,
+  wait = waitForOperation,
+  close
+}) {
+  try {
+    const { opId } = await request("prepareReapply", { name: name2 });
+    await wait(opId);
+    const draft = await request("reapplyDraft", { name: name2 });
+    const sessionId = assertAgentOpened(await host.openAgent(draft, { send: true, navigate }));
+    await request("reapplyStarted", { name: name2, sessionId });
+    close?.();
+    return sessionId;
+  } catch (err) {
+    await request("reapplyFailed", { name: name2, error: err.message }).catch(() => {
+    });
+    throw err;
+  }
+}
 
 // lib/contract.js
 var API_VERSION = 2;
@@ -376,6 +406,10 @@ var ACTIONS = Object.freeze({
     "recordWorkSession",
     "features",
     "featureDraft",
+    "reapplyDraft",
+    "claimReapply",
+    "reapplyStarted",
+    "reapplyFailed",
     "op",
     "restart"
   ]),
@@ -385,6 +419,7 @@ var ACTIONS = Object.freeze({
     "check",
     "prepareSquash",
     "prepareFeatures",
+    "prepareReapply",
     "update",
     "finish",
     "abort",
@@ -750,6 +785,12 @@ function DeleteModal({ plugin, trashDir, run, onClose }) {
     )
   );
 }
+function reapplyText({ status, error }) {
+  if (status === "failed") return `Reapply could not run: ${error} It stays stock.`;
+  if (status === "done") return "The Reapply agent has finished. Review its commit, then Apply.";
+  if (status === "pending") return "Your changes are not running. Reapply has an agent rebuild them on this release.";
+  return "Reapply is running in its own session. Review its commit, then Apply.";
+}
 function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath, lastOp, issues, store }) {
   const stats = p.stats ?? {};
   const state = p.applied ? p.linkLost ? "Link lost" : "Applied" : "Tracked only";
@@ -782,6 +823,21 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     } finally {
       agentLatch.current = false;
       setAgentBusy(false);
+    }
+  }
+  async function reapply() {
+    if (agentLatch.current) return;
+    agentLatch.current = true;
+    setAgentErr(null);
+    setAgentBusy(true);
+    try {
+      await openReapplyAgent({ name: p.name, host, close });
+    } catch (err) {
+      setAgentErr(err.message);
+    } finally {
+      agentLatch.current = false;
+      setAgentBusy(false);
+      store.refresh();
     }
   }
   return (0, import_react2.createElement)(
@@ -838,6 +894,11 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       (0, import_react2.createElement)("div", null, myIssues.map((i) => (0, import_react2.createElement)("div", { key: i.code }, `\u2022 ${i.message}`))),
       (0, import_react2.createElement)("div", { style: { marginTop: 6 } }, (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => run("repair", {}) }, "Repair installation"))
     ),
+    p.reapply && (0, import_react2.createElement)(
+      "div",
+      { style: c.banner(p.reapply.status === "failed" ? "error" : "info"), "data-testid": "lp-reapply" },
+      reapplyText(p.reapply)
+    ),
     p.workSession && (0, import_react2.createElement)(
       "div",
       { style: c.banner("info"), "data-testid": "lp-work-session" },
@@ -860,6 +921,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     (0, import_react2.createElement)(
       "div",
       { style: { ...c.row, marginTop: 10 } },
+      p.reapply && !p.pending && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: ["pending", "failed"].includes(p.reapply.status) ? "primary" : "ghost", disabled: busy || !host.capabilities.agentSessions, onClick: reapply, title: "Open an agent that rebuilds your changes on the latest release, and send it the prompt" }, "Reapply"),
       allows("apply") && fixedSinceCrash && !p.untouched && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "apply" || !st ? "primary" : "outline", disabled: busy || Boolean(p.pending), onClick: () => p.kind === "core" && !p.applied ? openModal({ kind: "confirm", title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run("apply", { name: p.name }) }) : run("apply", { name: p.name }) }, p.applied ? "Apply latest commit" : "Apply"),
       p.update?.available && allows("update") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "update" ? "primary" : "outline", disabled: busy, onClick: () => run("update", { name: p.name }) }, "Update"),
       p.applied && !p.self && allows("restore") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => openModal({ kind: "confirm", title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === "core" ? "dsh goes back to the built-in package that shipped with it." : "dsh reinstalls the original version spec it had before (for example ^1.0.0)."} Your local repo stays tracked${p.pending ? ", and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back." : " \u2014 click Apply to switch back."}`, action: () => run("restore", { name: p.name }) }) }, "Unlink (restore original)"),
@@ -1383,6 +1445,23 @@ function AttentionCard({ store, snapshot, mutable }) {
     )
   );
 }
+function useAutoReapply({ store, host, snapshot, mutable }) {
+  const latch = (0, import_react2.useRef)(false);
+  (0, import_react2.useEffect)(() => {
+    const due = snapshot?.plugins?.find((p) => p.reapply?.auto && ["pending", "starting"].includes(p.reapply.status));
+    if (!due || snapshot.op || !mutable || latch.current) return;
+    latch.current = true;
+    (async () => {
+      try {
+        const { claimed } = await call("claimReapply", { name: due.name });
+        if (claimed) await openReapplyAgent({ name: due.name, host, navigate: false });
+      } catch {
+      }
+      latch.current = false;
+      store.refresh();
+    })();
+  }, [store, host, snapshot, mutable]);
+}
 function Notifications({ store, host }) {
   const { snapshot } = useStore(store);
   const { mutable } = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities);
@@ -1390,6 +1469,7 @@ function Notifications({ store, host }) {
   const markSeen = (...ids) => setSeen((x) => /* @__PURE__ */ new Set([...x, ...ids]));
   const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
   const card = (0, import_react2.createElement)(AttentionCard, { key: "attention", store, snapshot, mutable });
+  useAutoReapply({ store, host, snapshot, mutable });
   if (popup) return [card, (0, import_react2.createElement)(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) })];
   const updates = (snapshot?.plugins ?? []).filter((p) => p.update?.available).map((p) => ({ name: p.name, id: `${p.name}@${p.update.target}` })).filter((u) => !seen.has(u.id));
   if (!updates.length) return card;

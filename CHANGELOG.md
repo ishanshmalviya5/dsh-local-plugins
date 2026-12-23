@@ -6,6 +6,8 @@
 - **After a dsh upgrade, plugins return to stock** at the first start: third-party plugins to their latest release, built-in ones to what the new dsh ships. Repos and commits are kept.
 - **After a reinstall of the same dsh, your Running versions are switched back on** at the first start, with no agent.
 - **`undo.mjs --reset`** does the reset from a terminal when dsh will not start. A Local Plugins that cannot load is taken out of dsh, and the way to retry is printed.
+- **Reapply.** After a dsh upgrade, a plugin whose changes were running offers **Reapply**: one click opens an agent and sends it a prompt with your commits (uncommitted edits are committed first), your captured features, the new dsh and the latest release. The agent commits; you review and **Apply**.
+- **A changed Local Plugins is reapplied without a click** at the first page load after the upgrade. If the agent cannot run, it stays stock, the Attention card says why, and **Reapply** tries again.
 - **Attention card.** Problems that need you (a restart needed, a conflicted, broken or disabled plugin) are listed in one card on any dsh page, with **Restart dsh web** when a restart is needed. **Dismiss** is remembered until a new problem appears. A newer release is still announced by a short toast.
 - **Local Plugins is listed as a local plugin** from the first start, with a repo made from the installed package and no changes of yours. It has no **Unlink**.
 - **Local Plugins applies its own changes.** Before a new version of it goes live it is started on an empty dsh home; one that could not manage your plugins is refused and the working one stays.

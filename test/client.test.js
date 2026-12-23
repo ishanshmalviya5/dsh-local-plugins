@@ -243,3 +243,33 @@ test('a newer release stays a short toast, not a card', () => {
   assert.deepEqual(found.toasts, ['Update available for a. See Settings → Local Plugins.']);
   assert.deepEqual(found.buttons, []);
 });
+
+test('a Reapply agent is sent its prompt, and a send that is refused is recorded as failed', async () => {
+  const { default: createHostAdapter } = await import('../client/host.js');
+  const { openReapplyAgent } = await import('../client/agent-flows.js');
+  const sent = [];
+  const opened = [];
+  let accept = true;
+  const session = { async prompt(content, mode) { sent.push([content, mode]); return accept ? { ok: true } : { ok: false, error: { message: 'no model' } }; } };
+  const services = {
+    workspaces: { async create() { return { workspaceId: 'ws-1' }; } },
+    sessions: { async create() { return 'session-r'; }, scope() { return {}; }, sessionOf() { return session; } },
+    uiWorkspace: { openSession(id) { opened.push(id); } },
+    conversation: { input: { for() { throw new Error('the draft is not used'); } } },
+    'remote.agentPresets': { async select() { return { ok: true }; } },
+  };
+  const host = createHostAdapter({ ctx: { get: (name) => services[name] }, document: {} });
+  const calls = [];
+  const request = async (action, body) => { calls.push([action, body]); return action === 'reapplyDraft' ? { path: 'repo', text: 'Reapply my changes' } : { opId: 1 }; };
+  const run = () => openReapplyAgent({ name: 'p', host, request, wait: async () => {}, navigate: false });
+
+  assert.equal(await run(), 'session-r');
+  assert.deepEqual(sent, [[[{ type: 'text', text: 'Reapply my changes' }], 'queue']]);
+  assert.deepEqual(opened, [], 'an automatic start does not take over the page');
+  assert.deepEqual(calls.map(([action]) => action), ['prepareReapply', 'reapplyDraft', 'reapplyStarted']);
+
+  accept = false;
+  await assert.rejects(run(), /no model/);
+  assert.match(calls.at(-1)[1].error, /no model/);
+  assert.equal(calls.at(-1)[0], 'reapplyFailed');
+});

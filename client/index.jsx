@@ -8,7 +8,7 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState }
 import { Button, Modal, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives';
 import createHostAdapter from './host.js';
 import { call, createStateStore, useStore } from './state.js';
-import { openFeatureAgent, openManagedAgent } from './agent-flows.js';
+import { openFeatureAgent, openManagedAgent, openReapplyAgent } from './agent-flows.js';
 import { API_VERSION } from '../lib/contract.js';
 import { negotiateCompatibility } from '../lib/compatibility.js';
 
@@ -226,6 +226,13 @@ function DeleteModal({ plugin, trashDir, run, onClose }) {
     h('input', { style: { ...c.input, width: '100%' }, value: typed, placeholder: plugin.name, onChange: (e) => setTyped(e.target.value), 'data-testid': 'lp-delete-input' })));
 }
 
+function reapplyText({ status, error }) {
+  if (status === 'failed') return `Reapply could not run: ${error} It stays stock.`;
+  if (status === 'done') return 'The Reapply agent has finished. Review its commit, then Apply.';
+  if (status === 'pending') return 'Your changes are not running. Reapply has an agent rebuild them on this release.';
+  return 'Reapply is running in its own session. Review its commit, then Apply.';
+}
+
 function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath, lastOp, issues, store }) {
   const stats = p.stats ?? {};
   const state = p.applied ? (p.linkLost ? 'Link lost' : 'Applied') : 'Tracked only';
@@ -261,6 +268,22 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     } finally {
       agentLatch.current = false;
       setAgentBusy(false);
+    }
+  }
+
+  async function reapply() {
+    if (agentLatch.current) return;
+    agentLatch.current = true;
+    setAgentErr(null);
+    setAgentBusy(true);
+    try {
+      await openReapplyAgent({ name: p.name, host, close });
+    } catch (err) {
+      setAgentErr(err.message);
+    } finally {
+      agentLatch.current = false;
+      setAgentBusy(false);
+      store.refresh();
     }
   }
 
@@ -300,6 +323,9 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       h('div', null, myIssues.map((i) => h('div', { key: i.code }, `• ${i.message}`))),
       h('div', { style: { marginTop: 6 } }, h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => run('repair', {}) }, 'Repair installation'))),
 
+    p.reapply && h('div', { style: c.banner(p.reapply.status === 'failed' ? 'error' : 'info'), 'data-testid': 'lp-reapply' },
+      reapplyText(p.reapply)),
+
     p.workSession && h('div', { style: c.banner('info'), 'data-testid': 'lp-work-session' },
       h('strong', null, 'A Work on it capture is pending. '),
       `Session ${p.workSession.sessionId} started at ${short(p.workSession.base)}. Additional Work sessions opened from the same base will share this feature record; after committing, click Apply to save it.`),
@@ -313,6 +339,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
         h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => run(trustAsk.request.action, { ...trustAsk.request.body, alwaysAllow: true }) }, 'Always allow for this plugin'))),
 
     h('div', { style: { ...c.row, marginTop: 10 } },
+      p.reapply && !p.pending && !p.disabled && h(Button, { size: 'sm', variant: ['pending', 'failed'].includes(p.reapply.status) ? 'primary' : 'ghost', disabled: busy || !host.capabilities.agentSessions, onClick: reapply, title: 'Open an agent that rebuilds your changes on the latest release, and send it the prompt' }, 'Reapply'),
       allows('apply') && fixedSinceCrash && !p.untouched && h(Button, { size: 'sm', variant: st?.primary === 'apply' || !st ? 'primary' : 'outline', disabled: busy || Boolean(p.pending), onClick: () => (p.kind === 'core' && !p.applied ? openModal({ kind: 'confirm', title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run('apply', { name: p.name }) }) : run('apply', { name: p.name })) }, p.applied ? 'Apply latest commit' : 'Apply'),
       p.update?.available && allows('update') && h(Button, { size: 'sm', variant: st?.primary === 'update' ? 'primary' : 'outline', disabled: busy, onClick: () => run('update', { name: p.name }) }, 'Update'),
       p.applied && !p.self && allows('restore') && h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => openModal({ kind: 'confirm', title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === 'core' ? 'dsh goes back to the built-in package that shipped with it.' : 'dsh reinstalls the original version spec it had before (for example ^1.0.0).'} Your local repo stays tracked${p.pending ? ', and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back.' : ' — click Apply to switch back.'}`, action: () => run('restore', { name: p.name }) }) }, 'Unlink (restore original)'),
@@ -691,6 +718,24 @@ function AttentionCard({ store, snapshot, mutable }) {
       h(Button, { size: 'sm', variant: 'ghost', disabled: !mutable, onClick: dismiss }, 'Dismiss')));
 }
 
+// Local Plugins' own Reapply starts without a click: the other plugins depend on it.
+function useAutoReapply({ store, host, snapshot, mutable }) {
+  const latch = useRef(false);
+  useEffect(() => {
+    const due = snapshot?.plugins?.find((p) => p.reapply?.auto && ['pending', 'starting'].includes(p.reapply.status));
+    if (!due || snapshot.op || !mutable || latch.current) return;
+    latch.current = true;
+    (async () => {
+      try {
+        const { claimed } = await call('claimReapply', { name: due.name });
+        if (claimed) await openReapplyAgent({ name: due.name, host, navigate: false });
+      } catch { /* recorded by openReapplyAgent: the Attention card says why */ }
+      latch.current = false;
+      store.refresh();
+    })();
+  }, [store, host, snapshot, mutable]);
+}
+
 // Mounted in dsh's frame-wide `shell.overlay` slot: the Attention card, the crash popup, and a toast when a plugin has a
 // new version. Each version is announced once per page load.
 function Notifications({ store, host }) {
@@ -700,6 +745,7 @@ function Notifications({ store, host }) {
   const markSeen = (...ids) => setSeen((x) => new Set([...x, ...ids]));
   const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
   const card = h(AttentionCard, { key: 'attention', store, snapshot, mutable });
+  useAutoReapply({ store, host, snapshot, mutable });
   if (popup) return [card, h(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) })];
   const updates = (snapshot?.plugins ?? [])
     .filter((p) => p.update?.available)

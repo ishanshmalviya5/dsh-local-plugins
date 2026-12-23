@@ -56,3 +56,26 @@ export async function openFeatureAgent({
   close?.();
   return sessionId;
 }
+
+/** One click: a new agent gets the plugin's Reapply prompt, already sent. Nothing is applied. */
+export async function openReapplyAgent({
+  name,
+  host,
+  navigate = true,
+  request = call,
+  wait = waitForOperation,
+  close,
+}) {
+  try {
+    const { opId } = await request('prepareReapply', { name });
+    await wait(opId);
+    const draft = await request('reapplyDraft', { name });
+    const sessionId = assertAgentOpened(await host.openAgent(draft, { send: true, navigate }));
+    await request('reapplyStarted', { name, sessionId });
+    close?.();
+    return sessionId;
+  } catch (err) {
+    await request('reapplyFailed', { name, error: err.message }).catch(() => {});
+    throw err;
+  }
+}

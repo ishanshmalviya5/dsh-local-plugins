@@ -116,7 +116,7 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     return 'unavailable';
   }
 
-  async function openAgent(draft, { navigate = true } = {}) {
+  async function openAgent(draft, { navigate = true, send = false } = {}) {
     const { workspaces, sessions, uiWorkspace, conversation, presets } = agentServices();
     if (!supportsAgentSessions({ workspaces, sessions, uiWorkspace, conversation, presets }) || !draft || typeof draft.path !== 'string' || typeof draft.text !== 'string') return 'unavailable';
     const workspace = await workspaces.create({ path: draft.path });
@@ -135,11 +135,19 @@ export default function createHostAdapter({ ctx, document, navigationAttempts = 
     try {
       const scope = reference?.ctx ?? sessions.scope(sessionId);
       if (scope === undefined) return 'unavailable';
-      const input = conversation.input.for(scope);
-      if (typeof input?.setDraft !== 'function') return 'unavailable';
-      input.setDraft(draft.text);
-      if (navigate) uiWorkspace.openSession(sessionId);
-      else unshown.set(sessionId, reference);
+      if (send) {
+        const session = sessions.sessionOf?.(scope) ?? sessions.binding?.(sessionId)?.session;
+        if (typeof session?.prompt !== 'function') return 'unavailable';
+        const sent = await session.prompt([{ type: 'text', text: draft.text }], 'queue');
+        if (!sent?.ok) throw new Error(`the prompt was not accepted: ${sent?.error?.message ?? 'unknown error'}`);
+        if (navigate) uiWorkspace.openSession(sessionId);
+      } else {
+        const input = conversation.input.for(scope);
+        if (typeof input?.setDraft !== 'function') return 'unavailable';
+        input.setDraft(draft.text);
+        if (navigate) uiWorkspace.openSession(sessionId);
+        else unshown.set(sessionId, reference);
+      }
     } finally {
       if (unshown.get(sessionId) !== reference) release(reference);
     }
