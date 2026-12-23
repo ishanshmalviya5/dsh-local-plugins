@@ -115,10 +115,107 @@ test('a changed Local Plugins is claimed for an automatic Reapply exactly once; 
   await mgr.startup(w.log);
   assert.equal(reg().plugins[SELF].reapply.auto, true);
   assert.equal(reg().plugins[NAME].reapply.auto, false);
+  assert.deepEqual(mgr.claimReapply({ name: SELF }), { claimed: false }, 'not before the restart');
+  await on('1.1.0', { selfDir }).startup(w.log);
   assert.deepEqual(mgr.claimReapply({ name: SELF }), { claimed: true });
   assert.deepEqual(mgr.claimReapply({ name: SELF }), { claimed: false }, 'a second tab does not start a second agent');
   assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: false });
 
   mgr.reapplyFailed({ name: SELF, error: 'agent sessions are unavailable' });
   assert.match((await mgr.state(null)).problems.map((x) => x.text).join(), /agent sessions are unavailable/);
+});
+
+/** An agent got the plugin and stopped half way through the prompt's step 3, with some work of its own. */
+async function halfDone({ newRelease }) {
+  await applied();
+  if (newRelease) makeTarball(w.fixtures, NAME, '1.1.0', { 'index.js': 'export const line = "new";\n' });
+  const session = { log: { events: [] } };
+  const mgr = on('1.1.0', { readSession: async () => session.log });
+  await mgr.startup(w.log);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+  mgr.reapplyStarted({ name: NAME, sessionId: 's1' });
+  const saved = g(repo(), 'rev-parse', 'local');
+  g(repo(), 'merge', '--no-commit', '--no-ff', '-s', 'ours', 'upstream');
+  g(repo(), 'read-tree', '-u', '--reset', 'upstream');
+  writeFileSync(join(repo(), 'partial.js'), 'export const partial = 1;\n');
+  return { mgr, session, saved };
+}
+
+test('a second Reapply is refused while one is running, and the repo is not touched', async () => {
+  const { mgr, saved } = await halfDone({ newRelease: false });
+  const before = g(repo(), 'status', '--porcelain');
+  await assert.rejects(mgr.prepareReapply({ name: NAME }, w.log), { code: 'REAPPLY_RUNNING' });
+  assert.equal(g(repo(), 'rev-parse', 'local'), saved);
+  assert.equal(g(repo(), 'status', '--porcelain'), before);
+  mgr.reapplyFailed({ name: NAME, error: 'from a page whose click was refused' });
+  assert.equal(reg().plugins[NAME].reapply.status, 'running');
+});
+
+test('a second click before the agent has started is refused too', async () => {
+  await applied();
+  const mgr = on('1.1.0');
+  await mgr.startup(w.log);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+  assert.equal((await mgr.state(null)).plugins[0].reapply.status, 'starting');
+  await assert.rejects(mgr.prepareReapply({ name: NAME }, w.log), { code: 'REAPPLY_RUNNING' });
+});
+
+for (const newRelease of [false, true]) {
+  test(`a retry after an interrupted Reapply never commits the half-done tree (${newRelease ? 'merge unfinished' : 'no new release'})`, async () => {
+    const { mgr, session, saved } = await halfDone({ newRelease });
+    session.log = ended({ kind: 'error', error: { message: 'stopped' } });
+    await mgr.state(null);
+    await mgr.prepareReapply({ name: NAME }, w.log);
+    assert.equal(g(repo(), 'rev-parse', 'local'), saved, 'nothing was committed');
+    assert.equal(g(repo(), 'status', '--porcelain'), '');
+    assert.equal(g(repo(), 'show', 'local:mine.js'), 'export const mine = 1;');
+    assert.throws(() => g(repo(), 'rev-parse', '--verify', 'MERGE_HEAD'));
+    assert.equal(g(repo(), 'show', 'stash@{0}^3:partial.js'), 'export const partial = 1;', 'the unfinished work is kept');
+  });
+}
+
+/** The process that started the agent is gone: what a restart leaves in the registry. */
+function killOwner() {
+  const r = reg();
+  r.plugins[NAME].reapply.pid = 2 ** 22 + 1; // no such process
+  writeFileSync(w.env.registryFile, JSON.stringify(r));
+}
+
+test('a Reapply whose dsh was restarted is failed and can be tried again, not running forever', async () => {
+  await applied();
+  const mgr = on('1.1.0', { readSession: async () => ({ events: [] }) });
+  await mgr.startup(w.log);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+  mgr.reapplyStarted({ name: NAME, sessionId: 's1' });
+  assert.equal((await mgr.state(null)).plugins[0].reapply.status, 'running');
+  assert.equal(await mgr.reapplyRunning(), NAME);
+
+  killOwner();
+  const [plugin] = (await mgr.state(null)).plugins;
+  assert.equal(plugin.reapply.status, 'failed');
+  assert.match(plugin.reapply.error, /restarted before the agent finished/);
+  assert.equal(await mgr.reapplyRunning(), null);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+});
+
+test('a turn that the agent did not finish is failed, not running', async () => {
+  await applied();
+  const mgr = on('1.1.0', { readSession: async () => ended({ kind: 'aborted' }) });
+  await mgr.startup(w.log);
+  mgr.reapplyStarted({ name: NAME, sessionId: 's1' });
+  assert.equal((await mgr.state(null)).plugins[0].reapply.status, 'failed');
+});
+
+test('the automatic Reapply waits for the restart that follows the reset', async () => {
+  const selfDir = fileURLToPath(new URL('..', import.meta.url));
+  await applied();
+  const mgr = on('1.1.0', { selfDir });
+  await mgr.startup(w.log);
+  const r = reg();
+  r.restartNeeded = true;
+  r.plugins[NAME].reapply.auto = true;
+  writeFileSync(w.env.registryFile, JSON.stringify(r));
+  assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: false });
+  await on('1.1.0', { selfDir }).startup(w.log);
+  assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: true });
 });

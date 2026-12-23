@@ -383,7 +383,7 @@ async function openReapplyAgent({
     close?.();
     return sessionId;
   } catch (err) {
-    await request("reapplyFailed", { name: name2, error: err.message }).catch(() => {
+    if (err.code !== "REAPPLY_RUNNING") await request("reapplyFailed", { name: name2, error: err.message }).catch(() => {
     });
     throw err;
   }
@@ -921,7 +921,7 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     (0, import_react2.createElement)(
       "div",
       { style: { ...c.row, marginTop: 10 } },
-      p.reapply && !p.pending && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: ["pending", "failed"].includes(p.reapply.status) ? "primary" : "ghost", disabled: busy || !host.capabilities.agentSessions, onClick: reapply, title: "Open an agent that rebuilds your changes on the latest release, and send it the prompt" }, "Reapply"),
+      p.reapply && !p.pending && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: ["pending", "failed"].includes(p.reapply.status) ? "primary" : "ghost", disabled: busy || p.reapply.busy || !host.capabilities.agentSessions, onClick: reapply, title: "Open an agent that rebuilds your changes on the latest release, and send it the prompt" }, p.reapply.busy ? "Reapply running" : "Reapply"),
       allows("apply") && fixedSinceCrash && !p.untouched && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "apply" || !st ? "primary" : "outline", disabled: busy || Boolean(p.pending), onClick: () => p.kind === "core" && !p.applied ? openModal({ kind: "confirm", title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run("apply", { name: p.name }) }) : run("apply", { name: p.name }) }, p.applied ? "Apply latest commit" : "Apply"),
       p.update?.available && allows("update") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "update" ? "primary" : "outline", disabled: busy, onClick: () => run("update", { name: p.name }) }, "Update"),
       p.applied && !p.self && allows("restore") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => openModal({ kind: "confirm", title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === "core" ? "dsh goes back to the built-in package that shipped with it." : "dsh reinstalls the original version spec it had before (for example ^1.0.0)."} Your local repo stays tracked${p.pending ? ", and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back." : " \u2014 click Apply to switch back."}`, action: () => run("restore", { name: p.name }) }) }, "Unlink (restore original)"),
@@ -1449,12 +1449,16 @@ function useAutoReapply({ store, host, snapshot, mutable }) {
   const latch = (0, import_react2.useRef)(false);
   (0, import_react2.useEffect)(() => {
     const due = snapshot?.plugins?.find((p) => p.reapply?.auto && ["pending", "starting"].includes(p.reapply.status));
-    if (!due || snapshot.op || !mutable || latch.current) return;
+    if (!due || snapshot.restartNeeded || snapshot.op || !mutable || latch.current) return;
     latch.current = true;
     (async () => {
       try {
         const { claimed } = await call("claimReapply", { name: due.name });
-        if (claimed) await openReapplyAgent({ name: due.name, host, navigate: false });
+        if (!claimed) {
+          latch.current = false;
+          return;
+        }
+        await openReapplyAgent({ name: due.name, host, navigate: false });
       } catch {
       }
       latch.current = false;
