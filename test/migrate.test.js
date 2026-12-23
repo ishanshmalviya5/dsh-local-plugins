@@ -19,10 +19,10 @@ const text = (p) => readFileSync(p, 'utf8');
  * A plugin installed in the profile whose origin is a git repository. The published
  * package differs from git the way real ones do: no tests, a rewritten package.json.
  */
-function installGitPlugin({ spec = '^1.0.0' } = {}) {
+function installGitPlugin({ spec = '^1.0.0', build } = {}) {
   const origin = makeGitOrigin(w.base, NAME, { build: '' });
   const pkg = { name: NAME, version: '1.0.0', type: 'module', main: 'index.js', repository: origin.url };
-  writePkg(origin.work, { 'package.json': { name: NAME, version: '1.0.0', type: 'module', main: 'index.js' }, 'extra.js': 'export const e = 1;\n', 'test/a.test.js': '// source only\n' });
+  writePkg(origin.work, { 'package.json': { name: NAME, version: '1.0.0', type: 'module', main: 'index.js', ...(build ? { scripts: { build } } : {}) }, 'extra.js': 'export const e = 1;\n', 'test/a.test.js': '// source only\n' });
   g(origin.work, 'add', '-A');
   g(origin.work, 'commit', '-qm', 'source');
   g(origin.work, 'tag', 'v1.0.0');
@@ -147,4 +147,25 @@ test('Migrate refuses, rather than using npm, when the repository of a #ref spec
   rmSync(origin.bare, { recursive: true, force: true });
   await assert.rejects(w.mgr.migrate({ name: NAME }, w.log), /Could not reach.*Nothing was changed/);
   assert.ok(!existsSync(w.env.repoDir(NAME)));
+});
+
+test('Migrate names the hand-edited files that Apply\'s build may overwrite', async () => {
+  const origin = installGitPlugin({ build: 'node -e 0' });
+  const pkg = { name: NAME, version: '1.0.0', type: 'module', main: 'index.js', repository: origin.url, scripts: { build: 'node -e 0' } };
+  makeTarball(w.fixtures, NAME, '1.0.0', { 'package.json': pkg, 'index.js': 'export const line = "one";\n', 'extra.js': 'export const e = 1;\n' });
+  writePkg(installed(), { 'package.json': pkg, 'index.js': 'export const line = "mine";\n' });
+  await w.mgr.migrate({ name: NAME }, w.log);
+  const [notice] = (await w.mgr.state(null)).notices.filter((n) => n.plugin === NAME);
+  assert.match(notice?.message ?? '', /build.*overwrite.*index\.js/s);
+  assert.ok(w.logs.some((l) => /^warning:.*index\.js/.test(l)));
+});
+
+test('Migrate does not warn about a build when there is no hand edit', async () => {
+  const origin = installGitPlugin({ build: 'node -e 0' });
+  const pkg = { name: NAME, version: '1.0.0', type: 'module', main: 'index.js', repository: origin.url, scripts: { build: 'node -e 0' } };
+  makeTarball(w.fixtures, NAME, '1.0.0', { 'package.json': pkg, 'index.js': 'export const line = "one";\n' });
+  writePkg(installed(), { 'package.json': pkg, 'index.js': 'export const line = "one";\n' });
+  rmSync(join(installed(), 'extra.js'));
+  await w.mgr.migrate({ name: NAME }, w.log);
+  assert.deepEqual((await w.mgr.state(null)).notices.filter((n) => n.plugin === NAME), []);
 });
