@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Security
+- **A password or token in a git address stays with git.** It is now kept out of everything the Local Plugins page receives, the running and recent operations and their logs, error messages, notices, agent prompts and the operation log. Entries an earlier release wrote to the operation log are cleaned at the next start. If you used such an address before, consider replacing the token. The stored address itself is unchanged, so fetching keeps working.
+
 ### Fixed
 - **dsh 0.2: settings can be saved after a crash revert.** The reverted plugin could not import dsh's packages until a restart (`ERR_MODULE_NOT_FOUND … @deepseek-ai/dsh-tools`), and dsh then refused to save settings, so the Preview Notice could not be acknowledged. A deployed snapshot now links its `@deepseek-ai` peer dependencies to the copy dsh runs.
 - **An operation no longer fails now and then with `index.lock: File exists`.** Reading a plugin's state could refresh its repo's git index just as Save, Apply or Remove override was committing.
