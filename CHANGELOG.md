@@ -19,6 +19,8 @@
 - **Migrate warns about hand edits a build may overwrite.** For a plugin that builds itself at Apply, an operation log warning and a notice name the edited files.
 - **Captured features include the agent's replies** from the dsh session.
 - **Saving an override** no longer leaves the previous "Verified" message in the dialog.
+- **Delete Local Plugins** no longer touches another dsh profile: it refuses while another profile runs a tracked version, and never installs a plugin from elsewhere into this one.
+- A **Reapply** agent cut off by a restart is shown as failed and can be retried; **Restart dsh web** waits for a running one, and the automatic one starts after the restart.
 
 ## 0.3.1 — 2026-12-23
 

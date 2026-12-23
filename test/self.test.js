@@ -121,3 +121,33 @@ test('Local Plugins is not deleted while another plugin cannot be returned to st
   assert.ok(existsSync(w.env.repoDir('lpm-npm')) && existsSync(w.env.repoDir(SELF)));
   assert.equal((await w.mgr.state()).plugins.length, 2);
 });
+
+/** lpm-npm tracked as applied in profile `work`, which depends on it when `uses`. */
+async function appliedElsewhere(t, { uses }) {
+  const w = await freshInstall(t);
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const reg = JSON.parse(w.read(w.env.registryFile));
+  Object.assign(reg.plugins['lpm-npm'], { applied: true, profile: 'work' });
+  writeFileSync(w.env.registryFile, JSON.stringify(reg));
+  const dependencies = uses ? { 'lpm-npm': `link:${w.env.stableLink('lpm-npm')}` } : {};
+  writePkg(join(w.dshHome, 'profiles', 'work'), { 'package.json': { name: 'work', dependencies } });
+  const here = () => w.read(join(w.profileDir, 'package.json'));
+  return { ...w, here };
+}
+
+test('Delete is refused, changing nothing, while another profile runs a tracked version', async (t) => {
+  const w = await appliedElsewhere(t, { uses: true });
+  const before = w.here();
+  await assert.rejects(w.mgr.deletePlugin({ name: SELF, confirmName: SELF }, w.log), /lpm-npm \(profile work\)/);
+  assert.equal(w.here(), before);
+  assert.ok(existsSync(w.env.repoDir('lpm-npm')) && existsSync(w.env.repoDir(SELF)));
+});
+
+test('Delete never installs a plugin applied in another profile into this one', async (t) => {
+  const w = await appliedElsewhere(t, { uses: false });
+  const others = () => { const { [SELF]: _, ...rest } = JSON.parse(w.here()).dependencies; return rest; };
+  const before = others();
+  await w.mgr.deletePlugin({ name: SELF, confirmName: SELF }, w.log);
+  assert.deepEqual(others(), before);
+  assert.ok(!existsSync(w.env.repoDir('lpm-npm')), 'its repo went to the trash');
+});

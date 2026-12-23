@@ -232,3 +232,18 @@ test('apply and restore are idempotent: repeating them is a reported no-op', asy
   const c = await w.mgr.commit({ name: 'lpm-npm' }, w.log);
   assert.equal(c.sha, null);
 });
+
+test('restart is refused while a Reapply agent is running, and nothing is restarted', async () => {
+  const restarted = [];
+  let running = 'lpm-npm';
+  const handler = createHandler({ mgr: { ...w.mgr, reapplyRunning: async () => running }, ops, env: w.env, port: () => 1, connection: okConn, restart: (o) => restarted.push(o), logger: { error() {}, warn() {} } });
+  const refused = await call(handler, 'restart');
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.error.code, 'REAPPLY_RUNNING');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(restarted, []);
+  running = null;
+  assert.equal((await call(handler, 'restart')).json.ok, true);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(restarted.length, 1);
+});

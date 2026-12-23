@@ -1449,12 +1449,16 @@ function useAutoReapply({ store, host, snapshot, mutable }) {
   const latch = (0, import_react2.useRef)(false);
   (0, import_react2.useEffect)(() => {
     const due = snapshot?.plugins?.find((p) => p.reapply?.auto && ["pending", "starting"].includes(p.reapply.status));
-    if (!due || snapshot.op || !mutable || latch.current) return;
+    if (!due || snapshot.restartNeeded || snapshot.op || !mutable || latch.current) return;
     latch.current = true;
     (async () => {
       try {
         const { claimed } = await call("claimReapply", { name: due.name });
-        if (claimed) await openReapplyAgent({ name: due.name, host, navigate: false });
+        if (!claimed) {
+          latch.current = false;
+          return;
+        }
+        await openReapplyAgent({ name: due.name, host, navigate: false });
       } catch {
       }
       latch.current = false;

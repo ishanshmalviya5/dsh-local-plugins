@@ -115,6 +115,8 @@ test('a changed Local Plugins is claimed for an automatic Reapply exactly once; 
   await mgr.startup(w.log);
   assert.equal(reg().plugins[SELF].reapply.auto, true);
   assert.equal(reg().plugins[NAME].reapply.auto, false);
+  assert.deepEqual(mgr.claimReapply({ name: SELF }), { claimed: false }, 'not before the restart');
+  await on('1.1.0', { selfDir }).startup(w.log);
   assert.deepEqual(mgr.claimReapply({ name: SELF }), { claimed: true });
   assert.deepEqual(mgr.claimReapply({ name: SELF }), { claimed: false }, 'a second tab does not start a second agent');
   assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: false });
@@ -171,3 +173,49 @@ for (const newRelease of [false, true]) {
     assert.equal(g(repo(), 'show', 'stash@{0}^3:partial.js'), 'export const partial = 1;', 'the unfinished work is kept');
   });
 }
+
+/** The process that started the agent is gone: what a restart leaves in the registry. */
+function killOwner() {
+  const r = reg();
+  r.plugins[NAME].reapply.pid = 2 ** 22 + 1; // no such process
+  writeFileSync(w.env.registryFile, JSON.stringify(r));
+}
+
+test('a Reapply whose dsh was restarted is failed and can be tried again, not running forever', async () => {
+  await applied();
+  const mgr = on('1.1.0', { readSession: async () => ({ events: [] }) });
+  await mgr.startup(w.log);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+  mgr.reapplyStarted({ name: NAME, sessionId: 's1' });
+  assert.equal((await mgr.state(null)).plugins[0].reapply.status, 'running');
+  assert.equal(await mgr.reapplyRunning(), NAME);
+
+  killOwner();
+  const [plugin] = (await mgr.state(null)).plugins;
+  assert.equal(plugin.reapply.status, 'failed');
+  assert.match(plugin.reapply.error, /restarted before the agent finished/);
+  assert.equal(await mgr.reapplyRunning(), null);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+});
+
+test('a turn that the agent did not finish is failed, not running', async () => {
+  await applied();
+  const mgr = on('1.1.0', { readSession: async () => ended({ kind: 'aborted' }) });
+  await mgr.startup(w.log);
+  mgr.reapplyStarted({ name: NAME, sessionId: 's1' });
+  assert.equal((await mgr.state(null)).plugins[0].reapply.status, 'failed');
+});
+
+test('the automatic Reapply waits for the restart that follows the reset', async () => {
+  const selfDir = fileURLToPath(new URL('..', import.meta.url));
+  await applied();
+  const mgr = on('1.1.0', { selfDir });
+  await mgr.startup(w.log);
+  const r = reg();
+  r.restartNeeded = true;
+  r.plugins[NAME].reapply.auto = true;
+  writeFileSync(w.env.registryFile, JSON.stringify(r));
+  assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: false });
+  await on('1.1.0', { selfDir }).startup(w.log);
+  assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: true });
+});

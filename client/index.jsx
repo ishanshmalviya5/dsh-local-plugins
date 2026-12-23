@@ -723,12 +723,14 @@ function useAutoReapply({ store, host, snapshot, mutable }) {
   const latch = useRef(false);
   useEffect(() => {
     const due = snapshot?.plugins?.find((p) => p.reapply?.auto && ['pending', 'starting'].includes(p.reapply.status));
-    if (!due || snapshot.op || !mutable || latch.current) return;
+    // not before the restart after a reset: it would cut the agent off
+    if (!due || snapshot.restartNeeded || snapshot.op || !mutable || latch.current) return;
     latch.current = true;
     (async () => {
       try {
         const { claimed } = await call('claimReapply', { name: due.name });
-        if (claimed) await openReapplyAgent({ name: due.name, host, navigate: false });
+        if (!claimed) { latch.current = false; return; } // the next poll asks again
+        await openReapplyAgent({ name: due.name, host, navigate: false });
       } catch { /* recorded by openReapplyAgent: the Attention card says why */ }
       latch.current = false;
       store.refresh();
