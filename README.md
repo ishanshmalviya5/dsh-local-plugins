@@ -10,19 +10,16 @@
 
 | You want to… | You click | You get |
 |---|---|---|
-| **Fix or tweak a plugin and keep the fix** | **+ Add → Migrate**, edit, **Commit**, **Apply** | Your change runs in dsh and survives updates and reinstalls |
+| **Fix or tweak a plugin and keep the fix** | **+ Add → Migrate**, edit, **Commit**, **Apply** | Your change runs in dsh, and your commits are kept through updates, upgrades and reinstalls |
 | **Take the author's new release without losing your tweaks** | **Update** | The new version *plus* your changes; if both touched the same lines you are asked, and nothing breaks meanwhile |
-| **Go back** deterministically when a change misbehaves | **Deploy exact commit…** | The exact Git commit you select, with no fuzzy feature replay |
-| **Rebuild one or several features you developed with an agent** | **Deploy features…** → select features → **Open in Creator mode** | A new agent gets the exact patches and saved session context, then prepares a commit for you to inspect and Apply |
-| **Customize a built-in dsh feature** (for example a model provider) | the same steps, on a built-in plugin | Your version runs; **Unlink** gives the original back |
-| **Let an AI agent change a plugin safely** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; it can't switch anything on — only you can |
-| **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
-| **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
-| **Recover after dsh was upgraded or reinstalled** | Nothing: it happens at the next start | After an **upgrade** every plugin is back to stock, with your repos and commits kept; after a **reinstall** of the same dsh, your running versions are switched back on |
-| **Get your changes back after a dsh upgrade** | **Reapply** | An agent gets your commits and captured features and commits them again on the latest release; you review it and **Apply** |
-| **Notice problems without opening Settings** | nothing | One card lists what needs you, with **Restart dsh web** when needed; **Dismiss** hides it until a new problem appears |
+| **Go back** when a change misbehaves | **Deploy exact commit…** | Exactly the Git commit you select, with nothing replayed or rebuilt by an agent |
+| **Rebuild features you developed with an agent** | **Deploy features…** → select → **Open in Creator mode** | A new agent gets the exact patches and saved session context, then prepares a commit for you to inspect and Apply |
+| **Customize a built-in plugin** (for example a model provider) | the same steps | Your version runs; **Unlink** gives the original back |
+| **Let an AI agent change a plugin** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; you decide what gets applied |
+| **Get your changes back after a dsh upgrade** | **Reapply** | An agent rebuilds your changes on the latest release; you review its commit and **Apply** |
+| **Keep your history tidy** | **Squash my changes** | An agent turns your commits into one commit on the latest release, after making a backup branch |
+| **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, applied and checked: you see a ✔ only when it is really installed |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
-| **See what you changed versus the original** | look at the card | "3 files changed vs original", and what is running right now |
 | **Stop customizing a plugin** | **Unlink**, then **Delete…** if you like | The original is back; your work is kept in a trash folder you can restore |
 | **Keep your work somewhere else too** | it is an ordinary git folder: `~/.dsh/local-plugins/<plugin>` | add your own git remote and push |
 
@@ -30,16 +27,42 @@ And when something goes wrong, it tells you whether your setup is still safe and
 
 ![A failed Apply: nothing was switched on, and the panel says what to do next](docs/images/failure.png)
 
+## After a dsh upgrade
+
+A plugin edited against the old dsh may not work on the new one. So at the first start on a new dsh version every plugin goes back to **stock** (the author's latest release, or what the new dsh ships), and dsh works straight away. Your repos and commits are kept.
+
+A plugin that was running your changes then offers **Reapply**: one click commits any uncommitted edits, opens an agent and sends it your commits to rebuild on the new release. Review its commit, then **Apply**.
+
+![After a dsh upgrade: plugins are back to stock, and Reapply rebuilds your changes](docs/images/reapply.png)
+
+A **reinstall** of the same dsh version is different: your running versions are switched back on at the first start, with no agent. If that fails for a plugin, it shows **Link lost** and **Reapply all** tries again.
+
+## Local Plugins is one of your plugins
+
+Local Plugins lists itself, so you can change it like any other. It has its own card, and:
+
+* A new version of it is first started on an empty dsh home. One that could not manage your plugins is refused, and the working one stays.
+* It cannot be unlinked, only deleted. **Delete Local Plugins…** returns every other plugin to stock, takes Local Plugins out of dsh and moves all repos to the trash folder. Nothing is erased.
+* If you changed it, its Reapply after a dsh upgrade starts without a click, once dsh has been restarted and a page is open.
+
+## Notices
+
+When something needs you (a restart, a conflicted, broken or disabled plugin, a Reapply that could not run), one **Attention card** lists it on any dsh page, with **Restart dsh web** when a restart is needed. **Dismiss** hides it until a new problem appears. A newer release is announced by a short **update toast**.
+
+![The Attention card: what needs you, with a Restart button](docs/images/attention.png)
+
 ## Install (2 minutes)
 
 1. In a terminal (replace `web` with your profile name if you use another):
    ```bash
-   dsh plugin --profile web add github:ishanshmalviya5/dsh-local-plugins
+   dsh plugin --profile web add "github:ishanshmalviya5/dsh-local-plugins#v0.4.0"
    ```
 2. Restart dsh web.
 3. Open **Settings → Local Plugins**.
 
-You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compatibility)).
+You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compatibility--dsh-local-plugins-040)).
+
+**Don't install it from npm yet.** npm still has 0.3.0, which does not work on dsh 0.3. Until 0.4.0 is published there, use the command above; to move to a later release, run it again with that release's tag.
 
 ## Your first customization
 
@@ -58,16 +81,17 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 ![A conflicting update: which files, and three safe choices](docs/images/conflict.png)
 </details>
 
-<details><summary><b>dsh was upgraded</b></summary>
-
-At the first start every plugin goes back to stock, so dsh works straight away. A plugin with changes of yours then offers **Reapply**: one click commits any uncommitted edits, opens an agent and sends it the prompt. Review its commit, then **Apply**. If you have changed Local Plugins itself, its Reapply starts without a click once dsh has been restarted and a page is open.
-</details>
-
 <details><summary><b>A change made things worse</b></summary>
 
 Click **Deploy exact commit…** and pick the version that worked. If dsh crashes right after you applied something, it notices, takes that code out (a built-in plugin gets its original back, a third-party one the newest upstream release that loads), and shows a message — your edits are saved for you to fix with **Work on it**.
 
-If dsh won't start at all, run this in a terminal to return every plugin to its stock latest release: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --reset` (`--all` instead puts back exactly what you had installed before) (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
+If dsh won't start at all, run this in a terminal to return every plugin to its stock latest release:
+
+```bash
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --reset
+```
+
+`--all` instead puts back exactly what you had installed before. For another dsh home or profile, add `--home <dir>` or `--profile <name>`.
 </details>
 
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>
@@ -79,7 +103,7 @@ If dsh won't start at all, run this in a terminal to return every plugin to its 
 
 **Unlink** it first, then **Delete…** and type its name. Your work is moved to `~/.dsh/local-plugins/.trash/`, not erased. Move the folder back and press **Repair installation** to bring it back.
 
-Local Plugins lists itself too, and has no Unlink. **Delete Local Plugins…** removes it entirely: every other plugin goes back to the original first, and all your repos are moved to that trash folder.
+Local Plugins itself has no Unlink; see [Local Plugins is one of your plugins](#local-plugins-is-one-of-your-plugins).
 </details>
 
 <details><summary><b>I don't know what state things are in</b></summary>
