@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { lstatSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeWorld, makeGitOrigin, writePkg, g } from './helpers.js';
+import { makeWorld, makeGitOrigin, makeTarball, writePkg, g } from './helpers.js';
 import { loadRegistry } from '../lib/registry.js';
 import { createEnv } from '../lib/env.js';
 import { createManager } from '../lib/actions.js';
@@ -221,3 +221,18 @@ for (const [what, change] of [
     }
   });
 }
+
+test('after an Update, a reinstall that asks for the exact old version gets the Running version back (#52)', async () => {
+  const pj = join(w.profileDir, 'package.json');
+  writeFileSync(pj, readFileSync(pj, 'utf8').replace('"^1.0.0"', '"1.0.0"')); // an exact pin
+  await w.mgr.startup(w.log);
+  await appliedNpm();
+  makeTarball(w.fixtures, 'lpm-npm', '1.1.0', { 'index.js': 'export const line = "one";\n', 'new.js': 'export const two = 2;\n' });
+  await w.mgr.update({ name: 'lpm-npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  reinstallProfile('lpm-npm', '1.0.0');
+  const mgr = createManager(w.env);
+  await mgr.startup(w.log);
+  assert.equal(await status(mgr, 'lpm-npm'), 'APPLIED');
+  assert.match(running('lpm-npm'), /"A"/);
+});

@@ -2,10 +2,10 @@
 // changes, and can be deleted entirely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { g, makeWorld, writePkg } from './helpers.js';
+import { g, makeTarball, makeWorld, writePkg } from './helpers.js';
 import { createManager } from '../lib/actions.js';
 
 const SELF = 'dsh-local-plugins';
@@ -151,3 +151,59 @@ test('Delete never installs a plugin applied in another profile into this one', 
   assert.deepEqual(others(), before);
   assert.ok(!existsSync(w.env.repoDir('lpm-npm')), 'its repo went to the trash');
 });
+
+/** `dsh plugin add dsh-local-plugins@<version>`: the profile now holds that release. */
+function install(w, version, spec = `^${version}`) {
+  const pj = join(w.profileDir, 'package.json');
+  const pkg = JSON.parse(w.read(pj));
+  writePkg(w.profileDir, { 'package.json': { ...pkg, dependencies: { ...pkg.dependencies, [SELF]: spec } } });
+  const at = join(w.profileDir, 'node_modules', SELF);
+  rmSync(at, { recursive: true, force: true });
+  writePkg(at, { 'package.json': { name: SELF, version, files: ['lib'] }, 'lib/new.js': `export const v = '${version}';\n` });
+}
+const restart = async (w) => {
+  w.mgr.cleanExit();
+  const mgr = createManager(w.env, { selfDir: PACKAGE });
+  await mgr.startup(w.log);
+  return mgr;
+};
+const versionOn = (w, branch) => JSON.parse(g(w.env.repoDir(SELF), 'show', `${branch}:package.json`)).version;
+
+test('a release installed with `dsh plugin add` becomes the repo upstream; with no changes of yours, local too (#55)', async (t) => {
+  const w = await freshInstall(t);
+  install(w, '9.0.0');
+  await restart(w);
+  assert.equal(versionOn(w, 'upstream'), '9.0.0');
+  assert.equal(versionOn(w, 'local'), '9.0.0');
+  const p = await w.card();
+  assert.equal(p.upstreamVersion, '9.0.0');
+  assert.equal(p.untouched, true);
+  assert.equal(p.status.id, 'TRACKED');
+});
+
+for (const [how, spec] of [['a new spec', '^9.0.0'], ['the same range', '^0.3.1']]) {
+  test(`with your changes, a release installed under ${how} is offered to Update and is never switched back (#55)`, async (t) => {
+    const w = await freshInstall(t);
+    writeFileSync(join(w.env.repoDir(SELF), 'mine.js'), 'export const mine = 1;\n');
+    await commitAndApply(w);
+    const mine = g(w.env.repoDir(SELF), 'rev-parse', 'local');
+    install(w, '9.0.0', spec);
+    for (const start of [1, 2]) {
+      const mgr = await restart(w);
+      assert.equal(w.spec(), spec, `start ${start}: your install stays`);
+      assert.equal(versionOn(w, 'upstream'), '9.0.0');
+      assert.equal(g(w.env.repoDir(SELF), 'rev-parse', 'local'), mine, 'your commits are not rewritten');
+      const [p] = (await mgr.state(null, { fresh: true })).plugins;
+      assert.equal(p.status.id, 'LINK_LOST');
+      assert.equal(p.update.available, true);
+    }
+    const mgr = await restart(w);
+    await mgr.reapplyAll(w.log);
+    assert.equal(w.spec(), spec, 'Reapply all leaves it too');
+
+    makeTarball(w.fixtures, SELF, '9.0.0', {}); // Update asks npm for the latest
+    await mgr.update({ name: SELF }, w.log);
+    assert.equal(versionOn(w, 'local'), '9.0.0');
+    assert.ok(g(w.env.repoDir(SELF), 'show', 'local:mine.js'), 'with your changes');
+  });
+}

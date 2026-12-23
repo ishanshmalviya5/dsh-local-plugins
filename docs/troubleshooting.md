@@ -32,6 +32,13 @@ node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all     # or: put back exactl
 ## "The plugin registry cannot be read" / corrupt registry
 Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (a plugin dsh is running comes back *applied*; the rest come back *not applied* and Apply re-links them). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
 
+## Unlink says the original install spec is not recorded
+This affects a git plugin added before 0.4.0, after the registry was rebuilt: nothing left on disk says which spec you installed it with (its `#tag` or branch is not known), so Unlink changes nothing rather than guess. Do it by hand:
+
+1. The message shows your repo's origin address. Install the original from it, adding the `#tag` or `#branch` you used, if any: `dsh plugin --profile web add git+https://…` (or `github:owner/repo`). If you had installed it from npm, use that package name and version instead.
+2. Press **Unlink** again: it finds the original in place and records that. **Delete** is then available.
+3. Restart dsh web.
+
 ## Entries "set aside" (quarantine)
 An entry that failed validation (bad kind/source, or paths outside the places this plugin manages) is kept but never used. The banner says why. Fix the file by hand or delete the entry; repos are untouched either way.
 

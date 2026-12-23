@@ -31,7 +31,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | Action | Body | `value` |
 |---|---|---|
 | `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, problems[ { id, kind: restart\|conflict\|broken\|disabled\|reset\|reapply, plugin?, text, dismissed } ], upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
-| `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
+| `installed` | — | `{ profile[], core[] }` — plugins that could be migrated; `secret: true` marks a spec that carries a password or token. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
 | `recordWorkSession` | `{ name, sessionId, base? }` | Bind the newly-created dsh Work-on-it session to the current `local` commit. When the client supplies `base`, the server refuses a stale handoff. Only one Work-on-it capture may be pending per plugin; explicit `ref` deploys do not consume it. |
@@ -64,7 +64,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. `finish` needs every conflicted file marked resolved in the update worktree (`git add` / `git rm`). |
 | `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
 | `restore` | `{ name }` | Reinstall the original (its exact original spec). Repeating it is a no-op. |
-| `commit` | `{ name, message? }` | Commit the working tree on `local`. |
+| `commit` | `{ name, message? }` | Commit the working tree on `local`. Refused with `REAPPLY_RUNNING` while a Reapply agent has the repo. |
 | `setDep` | `{ name, dep, range }` | `range: null` removes the override. |
 | `applyDep` | `{ name, dep?, range?, allowScripts?, alwaysAllow? }` | Save the override (if `dep` is given), apply, then verify it is in the committed `package.json`, the deployment and the installed dependency. Result carries `verified`; the outcome is kept as `overrideCheck` in the plugin state. A failed verification is an error. |
 | `trust` | `{ name, trust }` | Grant/revoke "always allow scripts". |

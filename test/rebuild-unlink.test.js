@@ -4,7 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeWorld, makeGitOrigin, g } from './helpers.js';
+import { makeWorld, makeGitOrigin, g, sh } from './helpers.js';
 
 let w;
 beforeEach(() => { w = makeWorld(); });
@@ -39,4 +39,15 @@ test('Unlink refuses, installing nothing, when the original spec of a git plugin
   await assert.rejects(w.mgr.restore({ name: NAME }, w.log), /dsh plugin --profile web add .*Nothing was changed/s);
   assert.equal(cli(), before);
   assert.match(spec(), /^link:/);
+});
+
+// docs/troubleshooting.md, "Unlink asks you to install the original yourself"
+test('installing the original by hand, then Unlink, settles a plugin whose spec was lost (#53)', async () => {
+  const origin = await rebuilt({ beforeRebuild: (repo) => g(repo, 'config', '--unset', 'lpm.originalSpec') });
+  sh(process.execPath, [w.env.dsh.bin, 'plugin', '--profile', 'web', 'add', `git+${origin.url}`]);
+  await w.mgr.restore({ name: NAME }, w.log);
+  assert.equal(spec(), `git+${origin.url}`);
+  const [p] = (await w.mgr.state(null)).plugins;
+  assert.equal(p.applied, false);
+  await w.mgr.deletePlugin({ name: NAME, confirmName: NAME }, w.log);
 });

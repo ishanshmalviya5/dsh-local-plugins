@@ -30,6 +30,7 @@ These are not crashes, so nothing is reverted:
 * another dsh on the same home is still running (a second window or port), even if the newest one then dies;
 * a dsh of a profile that does not load the plugin (built-in overrides are loaded by every profile);
 * the machine restarted in between (power loss, forced restart);
+* the plugin was removed from the profile with `dsh plugin remove` (it stays removed and shows as Link lost);
 * the terminal dsh ran in was closed (SIGHUP), or dsh was stopped with Ctrl-C or SIGTERM.
 
 Force-killing dsh (`kill -9`) inside the window cannot be told apart from a crash, and is treated as one.

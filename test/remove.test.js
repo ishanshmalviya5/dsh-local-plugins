@@ -6,6 +6,8 @@ import { makeWorld, makeTarball, g } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { createOps } from '../lib/ops.js';
 import { adviceFor, failureTitle } from '../lib/messages.js';
+import { createEnv } from '../lib/env.js';
+import { createManager } from '../lib/actions.js';
 
 let w;
 beforeEach(() => { w = makeWorld(); delete process.env.LPM_FAIL_AT; });
@@ -389,4 +391,36 @@ test('Delete after a registry rebuild leaves a live built-in override in place',
   await assert.rejects(w.mgr.deletePlugin({ name: CORE, confirmName: CORE }, w.log), (e) => e.code === 'NOT_UNLINKED');
   assert.ok(coreLoads(), 'no dangling link');
   assert.equal(reg().plugins[CORE].applied, true);
+});
+
+/** Another profile of this dsh home, and the manager a dsh started with it gets. */
+function otherProfile() {
+  const dir = join(w.dshHome, 'profiles', 'other');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'package.json'), '{"name":"other","dependencies":{}}');
+  const env = createEnv({ dshHome: w.dshHome, profile: 'other', dsh: w.env.dsh });
+  return { env, mgr: createManager(env), deps: () => env.profilePackageJson().dependencies };
+}
+
+test('Unlink in a profile that does not run your version is refused while another profile does, and installs nothing', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await edit('lpm-npm');
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  const other = otherProfile();
+  await assert.rejects(other.mgr.restore({ name: 'lpm-npm' }, w.log), (e) => e.status === 409 && /profile web/.test(e.message));
+  assert.deepEqual(other.deps(), {});
+  assert.equal(reg().plugins['lpm-npm'].applied, true);
+});
+
+test('Delete is refused while another profile still runs your version, also after Unlink here', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await edit('lpm-npm');
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  const other = otherProfile();
+  await other.mgr.apply({ name: 'lpm-npm' }, w.log);
+  await w.mgr.restore({ name: 'lpm-npm' }, w.log);
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], '^1.0.0');
+  await assert.rejects(w.mgr.deletePlugin({ name: 'lpm-npm', confirmName: 'lpm-npm' }, w.log), (e) => e.status === 409 && /profile other/.test(e.message));
+  assert.ok(existsSync(repo('lpm-npm')));
+  assert.ok(existsSync(join(other.env.profileDir, 'node_modules', 'lpm-npm', 'index.js')), 'the other profile still loads it');
 });

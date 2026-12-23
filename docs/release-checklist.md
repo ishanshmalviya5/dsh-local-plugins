@@ -65,9 +65,8 @@ Status is what has actually been demonstrated, not what is intended. **Shown** =
 3. *No operation silently destroys committed work or the original dsh installation.* — originals go to `.backup`, deleted repos to `.trash`, user work to stash + rescue branch before any revert, `local` is rewritten only by the opt-in Squash agent, and only after a backup branch exists and the code is verified unchanged, tamper-proof path checks.
 
 ## Where the release stands
-0.3.1 and 0.4.0 are merged, tagged and released on GitHub (2026-12-23). Neither is on npm yet, where the latest version is 0.3.0, which does not work on dsh 0.3.
+0.4.1 is released on GitHub and npm (2026-12-24). 0.3.1 and 0.4.0 are GitHub releases only.
 
 Still open:
-* Publish to npm, **0.3.1 before 0.4.0**.
 * An end-to-end run on a Linux machine, so the compatibility table can say more than "unit tests and package validation pass in CI".
 * Widening `engines` / `os` only after that run.

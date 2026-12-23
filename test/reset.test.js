@@ -5,7 +5,7 @@ import { lstatSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { g, makeGitOrigin, makeTarball, makeWorld, writePkg } from './helpers.js';
-import { loadRegistry } from '../lib/registry.js';
+import { loadRegistry, saveRegistry } from '../lib/registry.js';
 import { createEnv } from '../lib/env.js';
 import { createManager } from '../lib/actions.js';
 
@@ -132,3 +132,37 @@ for (const [how, upgradeFolder] of [
     assert.equal((await mgr.state(null)).plugins[0].status.id === 'LINK_LOST', false);
   });
 }
+
+/** What 0.3.x left: applied, no profile recorded, and the profile no longer linking it. */
+async function unlinkedOldEntry(profileDependencies) {
+  await appliedNpm();
+  const r = reg();
+  delete r.plugins['lpm-npm'].profile;
+  saveRegistry(w.env.registryFile, r);
+  writeFileSync(join(w.profileDir, 'package.json'), JSON.stringify({ name: 'p', dependencies: profileDependencies }));
+  rmSync(join(w.profileDir, 'node_modules', 'lpm-npm'), { recursive: true, force: true });
+}
+
+for (const [how, deps] of [['the profile has the release again', { 'lpm-npm': '^1.0.0' }], ['the profile no longer lists it', {}]]) {
+  test(`a 0.3.x entry without a profile is offered Reapply after a dsh upgrade when ${how}`, async () => {
+    await unlinkedOldEntry(deps);
+    await on('1.1.0').startup(w.log);
+    const p = reg().plugins['lpm-npm'];
+    assert.equal(p.needsReset, undefined);
+    assert.equal(p.applied, false);
+    assert.equal(p.reapply?.status, 'pending');
+    assert.equal(Boolean(spec('lpm-npm')), 'lpm-npm' in deps, 'nothing you removed is installed again');
+  });
+}
+
+test('a plugin installed from a release tarball address returns to the stock npm release', async () => {
+  await w.mgr.startup(w.log);
+  const url = 'https://127.0.0.1:1/releases/lpm-npm-1.0.0.tgz';
+  writeFileSync(join(w.profileDir, 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'lpm-npm': url } }));
+  await w.mgr.migrate({ name: 'lpm-npm' }, w.log);
+  await applyEdit('lpm-npm');
+  makeTarball(w.fixtures, 'lpm-npm', '1.1.0', { 'index.js': 'export const line = "two";\n' });
+  await on('1.1.0').startup(w.log);
+  assert.match(spec('lpm-npm'), /1\.1\.0\.tgz$/);
+  assert.equal(reg().plugins['lpm-npm'].needsReset, undefined);
+});

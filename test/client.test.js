@@ -282,3 +282,81 @@ test('a Reapply refused because one is running does not mark the running one fai
   await assert.rejects(openReapplyAgent({ name: 'p', host: {}, request, wait }), /already running/);
   assert.deepEqual(calls, ['prepareReapply']);
 });
+
+/** Renders the Settings section with state kept per component, so that it can be clicked and typed into. */
+function renderSettings(snapshot, installed) {
+  const states = new Map();
+  let path = '';
+  let slot = 0;
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useState: (initial) => {
+      const key = `${path}:${slot++}`;
+      if (!states.has(key)) states.set(key, typeof initial === 'function' ? initial() : initial);
+      return [states.get(key), (next) => states.set(key, typeof next === 'function' ? next(states.get(key)) : next)];
+    },
+    useEffect: () => {},
+    useRef: (current) => ({ current }),
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+  };
+  let descriptor;
+  vm.runInNewContext(readFileSync(clientPath, 'utf8'), {
+    window: { __ModuleLoader__: { load: (d) => { descriptor = d; } } },
+  });
+  const entry = descriptor.factory((id) => (id === 'react' ? react : { Button: 'button', Toast: 'toast', Modal: 'modal', Tag: 'tag' }));
+  const slots = {};
+  entry.apply({ get: () => undefined, slots: { inject: (_, register) => register(), register: (def, component) => { slots[def.name] = { def, component }; } } });
+  const { def, component } = slots['settings.section'];
+  const store = { get: () => ({ snapshot, error: null }), subscribe: () => () => {}, refresh() {} };
+  // the installed list is fetched in an effect, which does not run here: seed AddModal's state instead
+  return function render() {
+    const found = { text: [], nodes: [] };
+    [path, slot] = ['', 0];
+    (function walk(node, at) {
+      if (Array.isArray(node)) return node.forEach((child, i) => walk(child, `${at}.${i}`));
+      if (typeof node === 'string') return found.text.push(node);
+      if (!node) return undefined;
+      if (typeof node.type === 'function') {
+        const [prevPath, prevSlot] = [path, slot];
+        path = `${at}/${node.type.name}`;
+        slot = 0;
+        if (node.type.name === 'AddModal' && !states.has(`${path}:1`)) states.set(`${path}:1`, installed);
+        const out = node.type(node.props);
+        const childPath = path;
+        [path, slot] = [prevPath, prevSlot];
+        return walk(out, childPath);
+      }
+      found.nodes.push(node);
+      walk(node.props.footer, `${at}~footer`);
+      return walk(node.props.children, `${at}>`);
+    })(component({ ...def.inject(), store }), 'root');
+    const byTestId = (id) => found.nodes.find((n) => n.props['data-testid'] === id);
+    const click = (label) => found.nodes.find((n) => n.type === 'button' && n.props.children.join('') === label).props.onClick();
+    return { ...found, byTestId, click };
+  };
+}
+
+test('the Add dialog warns, without showing it, before an address with a password or token is added', () => {
+  const secret = 'not-a-real-token';
+  const render = renderSettings(
+    { env: { home: '', root: '' }, plugins: [], apiVersion: 0 },
+    { profile: [{ name: 'private-plugin', version: '1.0.0', secret: true }, { name: 'plain', version: '1.0.0' }], core: [] },
+  );
+  const warning = () => render().byTestId('lp-add-secret');
+  render().click('+ Add');
+
+  render().byTestId('lp-pick-plain').props.onClick();
+  assert.equal(warning(), undefined);
+  render().byTestId('lp-pick-private-plugin').props.onClick();
+  assert.match(warning().props.children.join(''), /saved in plain text on disk/);
+
+  render().click('New from origin');
+  const type = (value) => render().byTestId('lp-add-input').props.onChange({ target: { value } });
+  type('git@example.invalid:o/r.git');
+  assert.equal(warning(), undefined);
+  type(`https://user:${secret}@example.invalid/o/r.git`);
+  assert.match(warning().props.children.join(''), /SSH address .* git credential helper/);
+  assert.ok(!warning().props.children.join('').includes(secret));
+  assert.equal(render().nodes.find((n) => n.type === 'button' && n.props.children.join('') === 'Add locally').props.disabled, false, 'adding still works');
+});

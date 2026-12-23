@@ -14,7 +14,7 @@ test('Recent operations lists successes and failures, each with its log', async 
   const section = page.getByTestId('lp-section');
   const history = section.getByTestId('lp-history');
   await section.getByTestId('lp-history-toggle').click();
-  await expect(history).toContainText('Nothing has run since dsh started.');
+  await expect(history).toContainText('startup recovery'); // the one operation every start runs
 
   await addFromOrigin(page, settings, NAME);
   const card = settings.getByTestId(`lp-card-${NAME}`);
