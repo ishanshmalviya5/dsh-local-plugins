@@ -17,7 +17,7 @@ export function recordOlderDsh() {
   writeFileSync(registryFile(), JSON.stringify(r));
 }
 
-const api = (page, action, body = {}) => page.evaluate(async ([a, b]) => {
+export const api = (page, action, body = {}) => page.evaluate(async ([a, b]) => {
   const res = await fetch(`/local-plugins-api/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
   const data = await res.json();
   if (!data.ok) throw new Error(`${a}: ${data.error?.message}`);
@@ -40,9 +40,9 @@ export async function applyMine(page, name) {
 }
 
 /** Resolves to the URL once its startup recovery has finished. Push the child to stop it. */
-export async function startDsh(children) {
+export async function startDsh(children, extraEnv = {}) {
   const port = Number(new URL(process.env.DSH_BROWSER_URL).port) + 20;
-  const child = spawn(dshBin, ['--profile', 'lpm-test', '--port', String(port), '--no-open'], { env: process.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(dshBin, ['--profile', 'lpm-test', '--port', String(port), '--no-open'], { env: { ...process.env, ...extraEnv }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(child);
   let out = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; });
