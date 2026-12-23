@@ -345,6 +345,21 @@ test('a second dsh that dies while the first still runs does not get the plugin 
   assertUntouched(sha);
 });
 
+// Known gap: the second dsh's exit (1, "port already in use") looks like a crash, and once the
+// first is restarted nothing running is left to vouch for the code. Forgetting the dead one
+// would also miss a plugin that only kills the dsh started next to a running one.
+for (const [when, firstBooted] of [['was restarted after the Apply', true], ['is the one that applied', false]]) {
+  test(`a second dsh that dies, then a clean restart of the first, which ${when}, is not a crash`, { todo: 'known gap: the plugin is reverted' }, async () => {
+    const sha = await applied();
+    const first = firstBooted ? await dshProcess() : null;
+    await crash(await dshProcess()); // e.g. its port was already taken
+    if (first) await quit(first); // else the applying dsh, which no start recorded, exits
+    w.mgr.cleanExit();
+    assert.deepEqual((await boot()).health.crashed, []);
+    assertUntouched(sha);
+  });
+}
+
 test('a dsh that really died is still detected', async () => {
   await applied();
   await crash(await dshProcess());
