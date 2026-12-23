@@ -134,3 +134,12 @@ test('the Fix-with-agent prompt asks for every file to be marked, and following 
   g(path, 'rm', '-q', 'extra.js');
   assert.equal((await finish()).status, 'merged');
 });
+
+test('Finish refuses when the merge was aborted in the update worktree', async () => {
+  await conflict({ mine: { 'index.js': 'export const line = "mine";\n' }, theirs: { 'index.js': 'export const line = "theirs";\n' } });
+  const before = head();
+  g(work(), 'merge', '--abort');
+  await assert.rejects(finish(), /aborted or reset/);
+  assert.equal(head(), before);
+  assert.ok(reg().pending, 'the update is still pending');
+});
