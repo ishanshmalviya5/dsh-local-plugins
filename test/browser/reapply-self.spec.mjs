@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { fakeModelEnv, startFakeModel, userText } from './fake-model.mjs';
 import { op, recordOlderDsh, registry, startDsh } from './next-start.mjs';
 import { repo } from './reapply.mjs';
-import { commit, dismissOnboarding, openLocalPlugins, openSettings } from './settings.mjs';
+import { commit, openLocalPlugins, openSettings } from './settings.mjs';
 import { stopGroup } from './stop.mjs';
 
 const SELF = 'dsh-local-plugins';
@@ -44,7 +44,6 @@ test('a changed Local Plugins starts its own Reapply, and can be retried when th
 
   model.down = true;
   await page.goto(await startDsh(children, { ...fakeModelEnv(port), LPM_NPM_FIXTURES }));
-  await dismissOnboarding(page);
   const attention = page.getByTestId('lp-attention');
   await expect(attention).toContainText(`${SELF}: Reapply could not run, so it stays stock.`, { timeout: 120_000 });
   expect(model.requests.map(userText).join()).toContain(`Reapply my changes to the local dsh plugin \`${SELF}\``);

@@ -28,7 +28,8 @@ test('Reapply sends the prompt with one click, per plugin', async ({ page }) => 
   await applyChange(page, settings, BROKEN);
   recordOlderDsh();
 
-  settings = await openLocalPlugins(page, await startDsh(children, fakeModelEnv(port)));
+  await page.goto(await startDsh(children, fakeModelEnv(port)));
+  settings = await openSettings(page); // the first-run notice was answered on the first dsh
   const broken = settings.getByTestId(`lp-card-${BROKEN}`);
   await expect(broken.getByTestId('lp-reapply')).toBeVisible({ timeout: 90_000 });
   const origin = join(process.env.DSH_BROWSER_HOME, '..', 'fixtures', 'git', `${BROKEN}.git`);
