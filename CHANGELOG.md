@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **dsh 0.2: settings can be saved after a crash revert.** The reverted plugin could not import dsh's packages until a restart (`ERR_MODULE_NOT_FOUND … @deepseek-ai/dsh-tools`), and dsh then refused to save settings, so the Preview Notice could not be acknowledged. A deployed snapshot now links its `@deepseek-ai` peer dependencies to the copy dsh runs.
 - **Work on it fills the new session's prompt every time.** dsh drops an unshown session's draft when nothing holds the session; it is now held until the session is shown. The crash pop-up now stays and says why when it cannot open a session, instead of closing silently.
 - **Captured features include what you asked for.** A feature's summary had none of the requests from its dsh session: it now lists them, without the context dsh adds to the conversation, and the feature is described by your latest one. A session is also read when the path to the plugin repo goes through a link. Features captured before this keep their old summary.
 - **A Deploy features session leaves your repo on `local`**, so Commit, Apply and Update keep working. The agent now rebuilds in a separate worktree. A repo an earlier session left on a replay branch goes back to `local` at the next action; uncommitted edits there are named and left alone.
