@@ -2,6 +2,9 @@
 
 ## 0.3.1 — 2026-12-23
 
+### Security
+- **A password or token in a git address stays with git.** It is now kept out of everything the Local Plugins page receives, the running and recent operations and their logs, error messages, notices, agent prompts and the operation log. Entries an earlier release wrote to the operation log are cleaned at the next start. If you used such an address before, consider replacing the token. The stored address itself is unchanged, so fetching keeps working.
+
 ### Fixed
 - **Works on dsh 0.3** (tested on 0.3.0-rc.4) as well as 0.2.2-rc.5. 0.3.0 refused to serve its API on dsh 0.3, where dsh authenticates the request itself.
 - **dsh 0.2: settings can be saved after a crash revert.** The reverted plugin could not import dsh's packages until a restart (`ERR_MODULE_NOT_FOUND … @deepseek-ai/dsh-tools`), and dsh then refused to save settings, so the Preview Notice could not be acknowledged. A deployed snapshot now links its `@deepseek-ai` peer dependencies to the copy dsh runs.
