@@ -6,6 +6,9 @@
 - **Commit waits for a running Reapply.** While the agent works, the card no longer offers **Commit** and the request is refused, so a half-rebuilt tree is not saved. The agent still commits with git.
 - **A reinstall with an exact version pin gets your version back** after an Update too, instead of showing **Link lost**.
 
+### Documentation
+- [Troubleshooting](docs/troubleshooting.md) says how to Unlink a git plugin added before 0.4.0 whose original spec a registry rebuild cannot recover. It is not recorded anywhere reliable, so it is not guessed.
+
 ## 0.4.0 — 2026-12-23
 
 Publish 0.3.1 first: npm has 0.3.0, which does not work on dsh 0.3.
