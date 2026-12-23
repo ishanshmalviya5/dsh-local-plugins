@@ -26,7 +26,7 @@ test('createManager exposes the public manager facade', () => {
     'commits', 'agentDraft', 'recordWorkSession', 'features', 'featureDraft',
     'migrate', 'addNew', 'checkUpdates', 'prepareSquash', 'prepareFeatures', 'reapplyAll',
     'update', 'finish', 'setTrust', 'abort', 'apply', 'restore', 'commit',
-    'applyDep', 'setDep',
+    'applyDep', 'setDep', 'reset',
   ];
   assert.deepEqual(Object.keys(manager).sort(), [...methods].sort());
   for (const method of methods) assert.equal(typeof manager[method], 'function', method);

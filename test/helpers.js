@@ -47,7 +47,10 @@ if (action === 'remove') {
 }
 if (action !== 'add') process.exit(0);
 let name, value;
-if (spec.startsWith('link:')) { const target = spec.slice(5); name = JSON.parse(fs.readFileSync(path.join(target, 'package.json'))).name; value = spec; }
+const bare = spec.split('#')[0];
+if (spec.startsWith('file:')) { name = path.basename(path.dirname(spec)).replace('__', '/'); value = spec; }
+else if (bare.startsWith('git+') && bare.endsWith('.git')) { name = path.basename(bare, '.git'); value = spec; }
+else if (spec.startsWith('link:')) { const target = spec.slice(5); name = JSON.parse(fs.readFileSync(path.join(target, 'package.json'))).name; value = spec; }
 else { const at = spec.lastIndexOf('@'); name = spec.slice(0, at); value = spec.slice(at + 1); }
 pkg.dependencies[name] = value;
 fs.writeFileSync(pj, JSON.stringify(pkg, null, 2));

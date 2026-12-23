@@ -1,0 +1,86 @@
+// After a dsh upgrade every plugin is returned to stock, keeping repos and commits (#29, #44, ADR 0003).
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { g, makeGitOrigin, makeTarball, makeWorld } from './helpers.js';
+import { loadRegistry } from '../lib/registry.js';
+import { createEnv } from '../lib/env.js';
+import { createManager } from '../lib/actions.js';
+
+let w;
+beforeEach(() => { w = makeWorld(); });
+afterEach(() => w.cleanup());
+const reg = () => loadRegistry(w.env.registryFile);
+const repo = (name) => w.env.repoDir(name);
+const spec = (name) => JSON.parse(w.read(join(w.profileDir, 'package.json'))).dependencies?.[name];
+const head = (name) => g(repo(name), 'rev-parse', 'local');
+/** The manager the first start on another dsh version gets. */
+const on = (version) => createManager(createEnv({ dshHome: w.dshHome, profile: 'web', dsh: { ...w.env.dsh, version } }));
+
+async function applyEdit(name, file = 'mine.js') {
+  writeFileSync(join(repo(name), file), 'export const mine = 1;\n');
+  await w.mgr.commit({ name, message: 'mine' }, w.log);
+  await w.mgr.apply({ name }, w.log);
+}
+async function appliedNpm() {
+  await w.mgr.startup(w.log); // records the dsh version
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  await applyEdit('lpm-npm');
+}
+
+test('the first start on a new dsh returns a third-party plugin to its stock latest release and keeps the commits', async () => {
+  await appliedNpm();
+  writeFileSync(join(repo('lpm-npm'), 'draft.js'), 'half done\n');
+  const before = { head: head('lpm-npm'), running: reg().plugins['lpm-npm'].deployedSha };
+  makeTarball(w.fixtures, 'lpm-npm', '1.1.0', { 'index.js': 'export const line = "two";\n' });
+
+  const mgr = on('1.1.0');
+  const started = await mgr.startup(w.log);
+
+  assert.match(spec('lpm-npm'), /1\.1\.0\.tgz$/, 'the latest release, from the fixture that stands in for npm');
+  const p = reg().plugins['lpm-npm'];
+  assert.equal(p.applied, false);
+  assert.equal(p.deployedSha, before.running, 'the Running version is still recorded');
+  assert.equal(head('lpm-npm'), before.head);
+  assert.equal(w.read(join(repo('lpm-npm'), 'draft.js')), 'half done\n');
+  assert.equal(started.upgrade, null);
+  const state = await mgr.state(null);
+  assert.ok(state.restartNeeded);
+  assert.match(state.notices.map((n) => `${n.title} ${n.message}`).join(), /1\.0\.0 → 1\.1\.0.*lpm-npm/s);
+
+  rmSync(join(repo('lpm-npm'), 'draft.js'));
+  await mgr.apply({ name: 'lpm-npm' }, w.log);
+  await on('1.1.0').startup(w.log);
+  assert.match(spec('lpm-npm'), /^link:/, 'a later start on the same dsh leaves your version alone');
+});
+
+test('a git plugin goes to the newest release tag of its origin', async () => {
+  await w.mgr.startup(w.log);
+  const origin = makeGitOrigin(w.base, 'lpm-git');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  await w.mgr.setTrust({ name: 'lpm-git', trust: true }, w.log);
+  await applyEdit('lpm-git');
+  for (const tag of ['v1.1.0', 'v1.2.0-rc.1']) {
+    g(origin.work, 'tag', tag);
+    g(origin.work, 'push', '-q', 'origin', tag);
+  }
+  await on('1.1.0').startup(w.log);
+  assert.equal(spec('lpm-git'), `git+${origin.url}#v1.1.0`);
+});
+
+test('a plugin that cannot be returned to stock is named, and tried again at the next start', async () => {
+  await appliedNpm();
+  const bin = w.read(w.env.dsh.bin);
+  writeFileSync(w.env.dsh.bin, 'console.error("pnpm is offline"); process.exit(1);\n');
+  const mgr = on('1.1.0');
+  await mgr.startup(w.log);
+  const state = await mgr.state(null);
+  assert.deepEqual(state.problems.filter((x) => x.kind === 'reset').map((x) => x.plugin), ['lpm-npm']);
+  assert.match(spec('lpm-npm'), /^link:/);
+
+  writeFileSync(w.env.dsh.bin, bin);
+  await on('1.1.0').startup(w.log);
+  assert.doesNotMatch(spec('lpm-npm'), /^link:/);
+  assert.equal(reg().plugins['lpm-npm'].needsReset, undefined);
+});
