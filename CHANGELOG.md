@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (0.4.0)
+
+### Added
+- **Local Plugins is listed as a local plugin** from the first start, with a repo made from the installed package and no changes of yours. It has no **Unlink**.
+
 ## 0.3.1 — 2026-12-23
 
 ### Security

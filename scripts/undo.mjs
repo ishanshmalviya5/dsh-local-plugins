@@ -68,7 +68,7 @@ const mgr = createManager(env);
 let failed = 0;
 for (const name of targets) {
   try {
-    await mgr.restore({ name }, (l) => console.log(`  ${l}`));
+    await mgr.restore({ name }, (l) => console.log(`  ${l}`), { emergency: true });
     console.log(`restored ${name}`);
   } catch (err) {
     failed++;
