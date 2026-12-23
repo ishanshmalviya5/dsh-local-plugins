@@ -6,6 +6,10 @@
 - **Commit waits for a running Reapply.** While the agent works, the card no longer offers **Commit** and the request is refused, so a half-rebuilt tree is not saved. The agent still commits with git.
 - **A reinstall with an exact version pin gets your version back** after an Update too, instead of showing **Link lost**.
 - **Upgrading Local Plugins with `dsh plugin add` updates its repo.** At the next start the installed release becomes `upstream`; with no commits of your own `local` follows it, otherwise the card offers **Update**. Your old version is not switched back over it.
+- A crash revert no longer links back in a plugin you removed with `dsh plugin remove`; it stays out and shows as Link lost.
+- **Unlink** and **Delete** respect other dsh profiles: Unlink is refused in a profile that does not run your version while another does (it installed the plugin there), and Delete is refused while another profile runs it (it removed the version that profile loads).
+- A plugin recorded by 0.3.x without a profile no longer stays waiting for a reset after a dsh upgrade: it is returned to stock and offers **Reapply**. If the profile no longer lists it, nothing is installed.
+- A plugin installed from a release tarball address (`.tgz`, `.tar.gz`) returns to the latest npm release after a dsh upgrade; the address was treated as a git repository and the return failed.
 
 ### Documentation
 - [Troubleshooting](docs/troubleshooting.md) says how to Unlink a git plugin added before 0.4.0 whose original spec a registry rebuild cannot recover. It is not recorded anywhere reliable, so it is not guessed.
