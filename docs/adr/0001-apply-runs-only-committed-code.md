@@ -4,4 +4,4 @@ Coding agents edit local plugin repos, so the working tree may hold half-finishe
 
 No other action (Update, Dependency overrides) commits your files either; they refuse in the same way.
 
-Status: accepted. Apply, Update and Dependency overrides refuse; Reapply all still auto-commits until it restores the Running version instead.
+Status: accepted. Apply, Update and Dependency overrides refuse; Reapply all commits nothing: it restores the Running version (ADR 0002).
