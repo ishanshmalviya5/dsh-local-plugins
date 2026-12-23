@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Commit waits for a running Reapply.** While the agent works, the card no longer offers **Commit** and the request is refused, so a half-rebuilt tree is not saved. The agent still commits with git.
+
 ## 0.4.0 — 2026-12-23
 
 Publish 0.3.1 first: npm has 0.3.0, which does not work on dsh 0.3.

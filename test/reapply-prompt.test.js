@@ -219,3 +219,28 @@ test('the automatic Reapply waits for the restart that follows the reset', async
   await on('1.1.0', { selfDir }).startup(w.log);
   assert.deepEqual(mgr.claimReapply({ name: NAME }), { claimed: true });
 });
+
+test('Commit is neither offered nor allowed while a Reapply agent is working, and the agent can still use git (#51)', async () => {
+  await applied();
+  let log;
+  const mgr = on('1.1.0', { readSession: async () => log });
+  await mgr.startup(w.log);
+  await mgr.prepareReapply({ name: NAME }, w.log);
+  mgr.reapplyStarted({ name: NAME, sessionId: 's1' });
+  writeFileSync(join(repo(), 'half.js'), 'half done\n');
+  const head = () => g(repo(), 'rev-parse', 'local');
+  const before = head();
+
+  assert.ok(!(await mgr.state(null)).plugins[0].status.allowed.includes('commit'));
+  await assert.rejects(mgr.commit({ name: NAME }, w.log), (err) => err.code === 'REAPPLY_RUNNING' && err.status === 409);
+  assert.equal(head(), before);
+  assert.equal(reg().plugins[NAME].lastError, null, 'a refused click is not an error of the plugin');
+
+  g(repo(), 'add', '-A'); // the agent's own commit
+  g(repo(), 'commit', '-q', '-m', 'reapply');
+  writeFileSync(join(repo(), 'later.js'), 'mine\n');
+  log = ended({ kind: 'completed' });
+  assert.ok((await mgr.state(null)).plugins[0].status.allowed.includes('commit'));
+  await mgr.commit({ name: NAME }, w.log);
+  assert.notEqual(head(), before);
+});

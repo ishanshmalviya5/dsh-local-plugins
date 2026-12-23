@@ -64,7 +64,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. `finish` needs every conflicted file marked resolved in the update worktree (`git add` / `git rm`). |
 | `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
 | `restore` | `{ name }` | Reinstall the original (its exact original spec). Repeating it is a no-op. |
-| `commit` | `{ name, message? }` | Commit the working tree on `local`. |
+| `commit` | `{ name, message? }` | Commit the working tree on `local`. Refused with `REAPPLY_RUNNING` while a Reapply agent has the repo. |
 | `setDep` | `{ name, dep, range }` | `range: null` removes the override. |
 | `applyDep` | `{ name, dep?, range?, allowScripts?, alwaysAllow? }` | Save the override (if `dep` is given), apply, then verify it is in the committed `package.json`, the deployment and the installed dependency. Result carries `verified`; the outcome is kept as `overrideCheck` in the plugin state. A failed verification is an error. |
 | `trust` | `{ name, trust }` | Grant/revoke "always allow scripts". |
