@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Attention card.** Problems that need you (a restart needed, a conflicted, broken or disabled plugin) are listed in one card on any dsh page, with **Restart dsh web** when a restart is needed. **Dismiss** is remembered until a new problem appears. A newer release is still announced by a short toast.
+
 ## 0.3.1 — 2026-12-23
 
 ### Security

@@ -190,3 +190,56 @@ test('openSettings finds the Settings menu item with or without the shortcut hin
   const host = createHostAdapter({ ctx: { get: () => undefined, remote: {} }, document, navigationAttempts: 2, navigationDelayMs: 1 });
   assert.equal(await host.openSettings(), 'unavailable');
 });
+
+/** Renders the shell overlay with just enough of React: state starts at its initial value and effects do not run. */
+function renderOverlay(snapshot) {
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useRef: (current) => ({ current }),
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+  };
+  let descriptor;
+  vm.runInNewContext(readFileSync(clientPath, 'utf8'), { window: { __ModuleLoader__: { load: (d) => { descriptor = d; } } } });
+  const entry = descriptor.factory((id) => (id === 'react' ? react : { Button: 'button', Toast: 'toast', Modal: 'modal', Tag: 'tag' }));
+  const slots = {};
+  entry.apply({ get: () => undefined, slots: { inject: (_, register) => register(), register: (def, component) => { slots[def.name] = { def, component }; } } });
+
+  const { def, component } = slots['shell.overlay'];
+  const store = { get: () => ({ snapshot, error: null }), subscribe: () => () => {}, refresh() {} };
+  const found = { text: [], buttons: [], toasts: [] };
+  (function walk(node) {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (typeof node === 'string') return found.text.push(node);
+    if (!node) return;
+    if (typeof node.type === 'function') return walk(node.type(node.props));
+    if (node.type === 'button') found.buttons.push(node.props.children.join(''));
+    if (node.type === 'toast') found.toasts.push(node.props.text);
+    walk(node.props.children);
+  })(component({ ...def.inject(), store }));
+  return found;
+}
+
+const restartProblem = { id: 'restart', kind: 'restart', text: 'Restart dsh web to load your changes.', dismissed: false };
+const brokenProblem = { id: 'broken:a', kind: 'broken', plugin: 'a', text: 'a is broken.', dismissed: false };
+
+test('the Attention card lists the problems, with a restart button only when a restart is needed and none for Settings', () => {
+  const both = renderOverlay({ problems: [restartProblem, brokenProblem], plugins: [] });
+  assert.ok(both.text.includes(restartProblem.text) && both.text.includes(brokenProblem.text));
+  assert.deepEqual(both.buttons, ['Restart dsh web', 'Dismiss']);
+  assert.deepEqual(renderOverlay({ problems: [brokenProblem], plugins: [] }).buttons, ['Dismiss']);
+});
+
+test('a dismissed card stays away until one of the problems is new', () => {
+  const dismissed = { ...restartProblem, dismissed: true };
+  assert.deepEqual(renderOverlay({ problems: [dismissed], plugins: [] }).buttons, []);
+  assert.ok(renderOverlay({ problems: [dismissed, brokenProblem], plugins: [] }).text.includes(restartProblem.text), 'and it lists all of them');
+});
+
+test('a newer release stays a short toast, not a card', () => {
+  const found = renderOverlay({ problems: [], plugins: [{ name: 'a', update: { available: true, target: '2' } }] });
+  assert.deepEqual(found.toasts, ['Update available for a. See Settings → Local Plugins.']);
+  assert.deepEqual(found.buttons, []);
+});

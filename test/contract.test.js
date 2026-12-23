@@ -10,6 +10,7 @@ test('action contract classifies the complete HTTP surface', async () => {
       'state',
       'installed',
       'dismissNotice',
+      'dismissProblems',
       'diskUsage',
       'setSettings',
       'cleanupPreview',

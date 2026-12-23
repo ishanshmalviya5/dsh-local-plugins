@@ -159,7 +159,7 @@ test('state carries the API version; a malformed registry is reported through it
   assert.equal(ok.json.value.apiVersion, API_VERSION);
   assert.equal(ok.json.value.contract.apiVersion, API_VERSION);
   assert.deepEqual(ok.json.value.contract.actions.direct.sort(), [
-    'agentDraft', 'cleanupPreview', 'commits', 'diskUsage', 'dismissNotice',
+    'agentDraft', 'cleanupPreview', 'commits', 'diskUsage', 'dismissNotice', 'dismissProblems',
     'featureDraft', 'features', 'history', 'installed', 'op', 'recordWorkSession',
     'restart', 'setSettings', 'state',
   ].sort());
