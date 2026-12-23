@@ -223,6 +223,9 @@ await scenario(8, 'Update with conflict: Fix-with-agent draft, Finish; and Abort
   const fin1 = await op('finish', { name: 'lpm-fake-git' });
   check(fin1.status === 'error' && /markers/.test(fin1.error), 'Finish refused while markers remain');
   writeFileSync(join(p.pending.worktree, 'notes.txt'), 'line edited locally + upstream 1.2.0\n');
+  const fin2 = await op('finish', { name: 'lpm-fake-git' });
+  check(fin2.status === 'error' && /not marked resolved/.test(fin2.error), 'Finish refused until the file is marked resolved');
+  git(p.pending.worktree, 'add', 'notes.txt');
   await opOk('finish', { name: 'lpm-fake-git' });
   check(readFileSync(join(dir, 'notes.txt'), 'utf8').includes('+ upstream 1.2.0'), 'local has the resolution');
   check((await plugin('lpm-fake-git')).pending === null, 'pending cleared');
@@ -253,6 +256,7 @@ await scenario(10, 'Build failure keeps the live snapshot', async () => {
   const good = live('lpm-fake-build');
   check(existsSync(join(good, 'client', 'client.js')), 'build produced client/client.js in the snapshot');
   writeFileSync(join(repo('lpm-fake-build'), 'fail.flag'), 'x');
+  await opOk('commit', { name: 'lpm-fake-build', message: 'break build' }); // Apply takes committed code only
   const o = await op('apply', { name: 'lpm-fake-build' });
   check(o.status === 'error' && o.log.some((l) => /build failed on purpose/.test(l)), `apply failed with build log (${o.error?.split('\n')[0]})`);
   check(live('lpm-fake-build') === good, 'stable link still on the last good snapshot');

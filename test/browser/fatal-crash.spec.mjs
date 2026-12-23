@@ -5,6 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openLocalPlugins } from './settings.mjs';
+import { stopGroup } from './stop.mjs';
 
 const url = process.env.DSH_BROWSER_URL;
 const home = process.env.DSH_BROWSER_HOME;
@@ -26,9 +27,7 @@ import('node:fs').then(({ readFileSync }) => {
 });
 `;
 
-test.afterAll(() => {
-  for (const c of children) try { process.kill(-c.pid, 'SIGTERM'); } catch { /* already gone */ }
-});
+test.afterAll(() => Promise.all(children.map((c) => stopGroup(c)))); // an exiting dsh still writes the registry
 
 const api = (page, action, body = {}) => page.evaluate(async ([a, b]) => {
   const res = await fetch(`/local-plugins-api/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
