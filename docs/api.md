@@ -30,7 +30,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 
 | Action | Body | `value` |
 |---|---|---|
-| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, problems[ { id, kind: restart\|conflict\|broken\|disabled, plugin?, text, dismissed } ], upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
+| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, problems[ { id, kind: restart\|conflict\|broken\|disabled\|reset, plugin?, text, dismissed } ], upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
 | `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
@@ -66,7 +66,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `delete` | `{ name, confirmName }` | Stop tracking a plugin: its repo moves to `.trash/`. Needs the exact name typed back; refused while applied (`NOT_UNLINKED`) or mid-update. |
 | `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the running or the previous version, or a folder with conflict resolutions. |
 | `repair` | — | Recover interrupted operations, sweep stale files, reconcile registry ↔ disk ↔ git. Safe to repeat. |
-| `reapplyAll` | — | After a reinstall or upgrade of dsh: re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
+| `reapplyAll` | — | After a reinstall of dsh (the first start does this by itself; an upgrade instead returns every plugin to stock): re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
 
 ## Plugin states and what is allowed
 

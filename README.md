@@ -18,7 +18,7 @@
 | **Let an AI agent change a plugin safely** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; it can't switch anything on — only you can |
 | **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
 | **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
-| **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Each plugin's running version is switched back on; built-in ones stay stock if the dsh version changed |
+| **Recover after dsh was upgraded or reinstalled** | Nothing: it happens at the next start | After an **upgrade** every plugin is back to stock, with your repos and commits kept; after a **reinstall** of the same dsh, your running versions are switched back on |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
 | **See what you changed versus the original** | look at the card | "3 files changed vs original", and what is running right now |
 | **Stop customizing a plugin** | **Unlink**, then **Delete…** if you like | The original is back; your work is kept in a trash folder you can restore |
@@ -60,7 +60,7 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 
 Click **Deploy exact commit…** and pick the version that worked. If dsh crashes right after you applied something, it notices, takes that code out (a built-in plugin gets its original back, a third-party one the newest upstream release that loads), and shows a message — your edits are saved for you to fix with **Work on it**.
 
-If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all` (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
+If dsh won't start at all, run this in a terminal to return every plugin to its stock latest release: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --reset` (`--all` instead puts back exactly what you had installed before) (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
 </details>
 
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>
@@ -95,7 +95,7 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 | **Changes pending** | you have newer or uncommitted work that isn't running | **Commit**, then **Apply** |
 | **Update available** | the author has a newer version | **Update** |
 | **Conflict** | an update needs your decision about some files | **Finish update** or **Abort** |
-| **Link lost** / **Reapply required** | dsh was upgraded or reinstalled | **Reapply all** (safe to repeat) |
+| **Link lost** / **Reapply required** | dsh was reinstalled and switching your version back on failed | **Reapply all** (safe to repeat) |
 | **Broken** | the records and the files disagree | **Repair installation** |
 | **Disabled** | it crashed dsh and was taken out so dsh could start | **Work on it**, fix, **Commit**, **Apply** |
 | **Not applied** | you track it, but dsh uses the normal plugin | **Apply** when you want yours |

@@ -82,4 +82,7 @@ Origins: npm (`name`, `name@1.2.3`, `name@tag`), git (newest stable release tag;
 
 ## dsh upgrades
 
-A new dsh install resets symlinks inside it. At every start the manager compares the dsh version and checks every applied plugin's link; affected plugins become **Link lost** / **Reapply required** and the registry never claims they are active. *Reapply all* switches each one back to its Running version (ADR 0002): no origin check, merge or commit. A built-in plugin whose Running version was applied on another dsh version is left stock and reported (interim rule, ADR 0003). One failing plugin never blocks the others, but the operation then fails, that plugin stays Link lost and the banner stays. It is safe to run repeatedly.
+At every start the manager compares the dsh version and checks every applied plugin's link.
+
+* **Another version (upgrade):** every applied plugin goes back to its Stock latest release (ADR 0003): a git install to the newest release tag of its origin (an explicit pin stays), an npm one to `latest`, a built-in one to what the new dsh ships. Local Plugins goes last, and is taken out of dsh if its stock release cannot load. Repos, commits and Running versions are kept. A plugin that could not be reset is listed on the Attention card and tried again at the next start. `undo.mjs --reset` runs the same action while dsh is stopped.
+* **Same version (reinstall):** every Link lost plugin is switched back to its Running version (ADR 0002), with no origin check, merge or commit, and no agent. A newer Local Plugins you installed yourself is left as it is. A plugin that fails stays Link lost, with **Reapply all** to try again.
