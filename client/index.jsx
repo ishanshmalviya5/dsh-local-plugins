@@ -11,6 +11,7 @@ import { call, createStateStore, useStore } from './state.js';
 import { openFeatureAgent, openManagedAgent, openReapplyAgent } from './agent-flows.js';
 import { API_VERSION } from '../lib/contract.js';
 import { negotiateCompatibility } from '../lib/compatibility.js';
+import { hasUrlPassword, PLAINTEXT_SECRET_WARNING } from '../lib/redact.js';
 
 const name = 'dsh-local-plugins';
 const inject = ['slots'];
@@ -375,12 +376,14 @@ function AddModal({ onClose, run }) {
   const items = useMemo(() => {
     if (!installed || installed.error) return [];
     const all = [
-      ...installed.profile.map((x) => ({ name: x.name, kind: 'third-party', detail: x.version ?? x.spec })),
+      ...installed.profile.map((x) => ({ name: x.name, kind: 'third-party', detail: x.version ?? x.spec, secret: x.secret })),
       ...installed.core.map((n) => ({ name: n, kind: 'core', detail: 'built-in' })),
     ];
     const f = filter.trim().toLowerCase();
     return f ? all.filter((x) => x.name.toLowerCase().includes(f)) : all;
   }, [installed, filter]);
+
+  const secret = tab === 'migrate' ? picked?.secret : hasUrlPassword(input.trim());
 
   const footer = tab === 'migrate'
     ? h(Button, { variant: 'primary', disabled: !picked, onClick: () => { run('migrate', { name: picked.name, origin }); onClose(); } }, 'Migrate to local')
@@ -404,7 +407,8 @@ function AddModal({ onClose, run }) {
             h('input', { type: 'radio', name: 'lp-origin', checked: origin === o, onChange: () => setOrigin(o) }), o === 'auto' ? 'auto (git if reachable)' : o))))
       : h('div', null,
         h('div', { style: c.muted }, 'An npm package name (e.g. dsh-foo, @scope/pkg) or a git URL (https://github.com/user/repo). It is set up locally but not applied.'),
-        h('input', { style: { ...c.input, width: '100%', marginTop: 8 }, placeholder: 'npm name or git URL', value: input, onChange: (e) => setInput(e.target.value), 'data-testid': 'lp-add-input' })));
+        h('input', { style: { ...c.input, width: '100%', marginTop: 8 }, placeholder: 'npm name or git URL', value: input, onChange: (e) => setInput(e.target.value), 'data-testid': 'lp-add-input' })),
+    secret && h('div', { style: c.banner('warn'), role: 'alert', 'data-testid': 'lp-add-secret' }, PLAINTEXT_SECRET_WARNING));
 }
 
 function CommitModal({ plugin, onClose, run }) {

@@ -44,6 +44,7 @@ Every line a child process prints, every operation error, every URL shown in the
 (URL credentials, GitHub/npm/`sk-` tokens, auth headers, `.npmrc` auth, `token=`/`password=` pairs). Every API response is also scrubbed of URL credentials as a whole, so a field that stored an address as typed cannot carry one out. A request whose address had to be masked is not offered for **Retry**. Operation log entries written by 0.3.0 and earlier are cleaned at start.
 
 A password or token in a git address is still **stored**, because git needs it: in the registry (`0600`), in the plugin repo's `.git/config`, and in the profile's `package.json` when dsh installs from that address. Anything that can read those files, including an agent session working in the plugin repo, can read it. Prefer SSH or a git credential helper.
+The **Add** dialog warns about this before such an address is added or migrated, and the operation log repeats it; nothing is stripped or refused. An `https://name@host` address warns too, because a token there cannot be told apart from a user name.
 
 ## Residual risks (accepted)
 

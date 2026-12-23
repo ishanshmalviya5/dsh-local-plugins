@@ -24,7 +24,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // client/index.jsx
 var index_exports = {};
 __export(index_exports, {
-  apply: () => apply,
+  apply: () => apply2,
   inject: () => inject,
   name: () => name
 });
@@ -456,6 +456,35 @@ function negotiateCompatibility(contract, clientApiVersion, capabilities = {}) {
   if (!versionMatches) return { mode: "read-only", mutable: false, notices };
   if (!agentSessions || !settingsNavigation) return { mode: "limited", mutable: true, notices };
   return { mode: "full", mutable: true, notices };
+}
+
+// lib/redact.js
+var URL_RULES = [
+  [/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#]+@/gi, "$1***@"],
+  // scheme://user:token@host
+  [/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#:@[]+:(?!\d{1,5}(?:[/?#\s'"]|$))[^\s@]*@/gi, "$1***@"]
+];
+var RULES = [
+  ...URL_RULES,
+  [/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "***"],
+  // GitHub tokens
+  [/\bnpm_[A-Za-z0-9]{20,}/g, "***"],
+  // npm tokens
+  [/\bsk-[A-Za-z0-9_-]{20,}/g, "***"],
+  // API keys (sk-…)
+  [/\bAKIA[0-9A-Z]{16}\b/g, "***"],
+  // AWS access key ids
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 ***"],
+  // auth headers
+  [/(_authToken|_auth|_password)(\s*=\s*)\S+/gi, "$1$2***"],
+  // .npmrc
+  [/\b((?:access[_-]?|auth[_-]?|api[_-]?|refresh[_-]?|secret[_-]?)?(?:token|secret|password|passwd|apikey|authorization))(["']?\s*[:=]\s*["']?)([^\s"',;&]{3,})/gi, "$1$2***"]
+];
+var apply = (rules, text) => rules.reduce((out, [re, sub]) => out.replace(re, sub), text);
+var PLAINTEXT_SECRET_WARNING = "The password or token in this address will be saved in plain text on disk: in the plugin registry, in the repo's git config and possibly in dsh's profile package.json. To avoid that, use an SSH address (git@host:owner/repo) or a git credential helper.";
+function hasUrlPassword(address) {
+  if (typeof address !== "string" || apply(URL_RULES, address) === address) return false;
+  return !/^(git\+)?ssh:\/\/[^\s/?#:@]+@/i.test(address);
 }
 
 // client/index.jsx
@@ -962,12 +991,13 @@ function AddModal({ onClose, run }) {
   const items = (0, import_react2.useMemo)(() => {
     if (!installed || installed.error) return [];
     const all = [
-      ...installed.profile.map((x) => ({ name: x.name, kind: "third-party", detail: x.version ?? x.spec })),
+      ...installed.profile.map((x) => ({ name: x.name, kind: "third-party", detail: x.version ?? x.spec, secret: x.secret })),
       ...installed.core.map((n) => ({ name: n, kind: "core", detail: "built-in" }))
     ];
     const f = filter.trim().toLowerCase();
     return f ? all.filter((x) => x.name.toLowerCase().includes(f)) : all;
   }, [installed, filter]);
+  const secret = tab === "migrate" ? picked?.secret : hasUrlPassword(input.trim());
   const footer = tab === "migrate" ? (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { variant: "primary", disabled: !picked, onClick: () => {
     run("migrate", { name: picked.name, origin });
     onClose();
@@ -1012,7 +1042,8 @@ function AddModal({ onClose, run }) {
       null,
       (0, import_react2.createElement)("div", { style: c.muted }, "An npm package name (e.g. dsh-foo, @scope/pkg) or a git URL (https://github.com/user/repo). It is set up locally but not applied."),
       (0, import_react2.createElement)("input", { style: { ...c.input, width: "100%", marginTop: 8 }, placeholder: "npm name or git URL", value: input, onChange: (e) => setInput(e.target.value), "data-testid": "lp-add-input" })
-    )
+    ),
+    secret && (0, import_react2.createElement)("div", { style: c.banner("warn"), role: "alert", "data-testid": "lp-add-secret" }, PLAINTEXT_SECRET_WARNING)
   );
 }
 function CommitModal({ plugin, onClose, run }) {
@@ -1480,7 +1511,7 @@ function Notifications({ store, host }) {
   const what = updates.length === 1 ? `Update available for ${updates[0].name}` : `Updates available for ${updates.map((u) => u.name).join(", ")}`;
   return [card, (0, import_react2.createElement)(import_dsh_client_ui_primitives.Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings \u2192 Local Plugins.`, holdMs: 8e3, onDone: () => markSeen(...updates.map((u) => u.id)) })];
 }
-function apply(ctx) {
+function apply2(ctx) {
   const store = createStateStore();
   const host = createHostAdapter({ ctx, document: typeof document === "undefined" ? void 0 : document });
   ctx.slots.inject("settings.section", () => ctx.slots.register(
