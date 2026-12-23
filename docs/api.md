@@ -31,7 +31,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | Action | Body | `value` |
 |---|---|---|
 | `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, problems[ { id, kind: restart\|conflict\|broken\|disabled\|reset\|reapply, plugin?, text, dismissed } ], upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
-| `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
+| `installed` | — | `{ profile[], core[] }` — plugins that could be migrated; `secret: true` marks a spec that carries a password or token. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
 | `recordWorkSession` | `{ name, sessionId, base? }` | Bind the newly-created dsh Work-on-it session to the current `local` commit. When the client supplies `base`, the server refuses a stale handoff. Only one Work-on-it capture may be pending per plugin; explicit `ref` deploys do not consume it. |

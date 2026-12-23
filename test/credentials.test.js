@@ -4,13 +4,13 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { makeWorld, makeGitOrigin, g } from './helpers.js';
 import { createHandler, API } from '../lib/routes.js';
 import { createOps } from '../lib/ops.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
-import { redact } from '../lib/redact.js';
+import { hasUrlPassword, redact } from '../lib/redact.js';
 
 const SECRET = 'not-a-real-password-123';
 
@@ -157,4 +157,43 @@ test('every form of credential in an address is masked, and ordinary addresses a
     ['http://[::1]:80/a@b', 'http://[::1]:80/a@b'],
     ['git@host.example:owner/repo', 'git@host.example:owner/repo'],
   ]) assert.equal(redact(input), expected, input);
+});
+
+const WARNING = /will be saved in plain text on disk/;
+
+test('only an address that carries a password or token is warned about', () => {
+  for (const address of [url, `git+${url}`, 'https://not-a-real-token@example.invalid/o/r.git', `ssh://git:${SECRET}@example.invalid/o/r.git`, `${url}#v1.0.0`]) {
+    assert.equal(hasUrlPassword(address), true, address);
+  }
+  for (const address of ['git@example.invalid:o/r.git', 'ssh://git@example.invalid/o/r.git', 'git+ssh://git@example.invalid/o/r.git#v1', 'https://example.invalid:8080/o/r@v1.git', 'github:o/r', '@scope/pkg@1.0.0', '^1.0.0', undefined]) {
+    assert.equal(hasUrlPassword(address), false, String(address));
+  }
+});
+
+test('add with a password in the address still adds, and warns without showing it', async () => {
+  const op = await run('add', { input: url });
+  assert.equal(op.status, 'ok', op.error);
+  const warnings = op.log.filter((line) => WARNING.test(line));
+  assert.equal(warnings.length, 1, op.log.join('\n'));
+  assert.match(warnings[0], /^warning: .*SSH address.*git credential helper/);
+  clean(warnings[0], 'the warning');
+});
+
+test('migrate of a plugin installed from such an address is flagged before, and warns', async () => {
+  const profileFile = join(w.env.profileDir, 'package.json');
+  const profile = JSON.parse(readFileSync(profileFile, 'utf8'));
+  profile.dependencies['private-plugin'] = `git+${url}`;
+  writeFileSync(profileFile, JSON.stringify(profile));
+  const installed = join(w.env.profileDir, 'node_modules', 'private-plugin');
+  g(w.base, 'clone', '-q', origin.bare, installed);
+  rmSync(join(installed, '.git'), { recursive: true, force: true });
+
+  const listed = await call('installed');
+  clean(listed.text, 'installed');
+  assert.deepEqual(listed.json.value.profile.filter((x) => x.secret).map((x) => x.name), ['private-plugin']);
+
+  const op = await run('migrate', { name: 'private-plugin' });
+  assert.equal(op.status, 'ok', op.error);
+  assert.equal(op.log.filter((line) => WARNING.test(line)).length, 1, op.log.join('\n'));
+  clean(op.log.join('\n'), 'the operation log');
 });

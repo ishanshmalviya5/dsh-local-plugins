@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- **Adding a git address that carries a password or token now warns** that it is saved in plain text on disk, in the Add dialog (New from origin and Migrate) and in the operation log. Adding still works; SSH addresses do not warn.
+
 ## 0.4.0 — 2026-12-23
 
 Publish 0.3.1 first: npm has 0.3.0, which does not work on dsh 0.3.
