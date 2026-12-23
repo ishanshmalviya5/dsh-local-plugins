@@ -30,19 +30,24 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 
 | Action | Body | `value` |
 |---|---|---|
-| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
+| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, problems[ { id, kind: restart\|conflict\|broken\|disabled\|reset, plugin?, text, dismissed } ], upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
 | `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
 | `recordWorkSession` | `{ name, sessionId, base? }` | Bind the newly-created dsh Work-on-it session to the current `local` commit. When the client supplies `base`, the server refuses a stale handoff. Only one Work-on-it capture may be pending per plugin; explicit `ref` deploys do not consume it. |
 | `features` | `{ name }` | Private captured Work-on-it feature metadata and artifact paths for one plugin. Raw patch/session content is never inlined into the response. |
 | `featureDraft` | `{ name, featureIds: string[] }` | `{ path, text }` — a Creator-mode prompt for replaying the selected immutable feature artifacts. Unknown or cross-plugin IDs are rejected. |
+| `reapplyDraft` | `{ name }` | `{ path, text }` — the prompt for Reapply: your commits, captured features, the old and new dsh and the latest release. Refused when there is nothing to Reapply. |
+| `claimReapply` | `{ name }` | `{ claimed }` — lets one page start the automatic Reapply of Local Plugins. |
+| `reapplyStarted` | `{ name, sessionId }` | Records the agent session; its last turn decides whether the Reapply finished or failed. |
+| `reapplyFailed` | `{ name, error }` | Records why no agent could be started; the Attention card shows it. |
 | `op` | `{ id }` | the operation (`status`, `log`, `error`, `errorCode`, `needsTrust`, `request`, `durationMs`). |
 | `history` | — | `{ operations[] }` newest first (no logs inline; `op` returns one with its log) |
 | `diskUsage` | — | `{ plugins{ name: { repo, snapshots, snapshotCount, worktrees, backups, total } }, trash, total }` (measured on demand) |
 | `cleanupPreview` | — | `{ executed:false, snapshots[ { kind: snapshot\|worktree, name, bytes, plugin? } ], bytes }` — what `cleanup` would remove |
 | `setSettings` | `{ keepSnapshots }` | `{ keepSnapshots }` (1–20; `state.effectiveSettings` shows the value in force and whether `LPM_KEEP_SNAPSHOTS` overrides it) |
 | `dismissNotice` | `{ id }` | `{ dismissed }` |
+| `dismissProblems` | `{ ids }` (ids from `state.problems`) | `{ dismissed }`. Saved until the problem is solved. |
 | `restart` | — | `{ restarting, port }`; `409 BUSY` while an operation runs. |
 
 ## Background actions
@@ -54,6 +59,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `check` | `{ names? }` | Look for updates; read-only. |
 | `prepareSquash` | `{ name }` | Refresh and advance only `upstream` for the latest-release squash flow; `local` and the live deployment are untouched. |
 | `prepareFeatures` | `{ name }` | Refresh only `upstream` for an isolated feature replay. If `local` still lacks upstream, the normal Update-available state is preserved. |
+| `prepareReapply` | `{ name }` | Commit uncommitted edits and refresh only `upstream` before a Reapply. Refused with `REAPPLY_RUNNING` while an agent has the repo. What an unfinished earlier Reapply left uncommitted is stashed, not committed. |
 | `update` | `{ name, allowScripts?, alwaysAllow? }` | Merge the origin into `local` in a separate worktree. Result `merged`, `conflict` or `up-to-date`. |
 | `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. `finish` needs every conflicted file marked resolved in the update worktree (`git add` / `git rm`). |
 | `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
@@ -65,7 +71,7 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `delete` | `{ name, confirmName }` | Stop tracking a plugin: its repo moves to `.trash/`. Needs the exact name typed back; refused while applied (`NOT_UNLINKED`) or mid-update. |
 | `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the running or the previous version, or a folder with conflict resolutions. |
 | `repair` | — | Recover interrupted operations, sweep stale files, reconcile registry ↔ disk ↔ git. Safe to repeat. |
-| `reapplyAll` | — | After a reinstall or upgrade of dsh: re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
+| `reapplyAll` | — | After a reinstall of dsh (the first start does this by itself; an upgrade instead returns every plugin to stock): re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
 
 ## Plugin states and what is allowed
 

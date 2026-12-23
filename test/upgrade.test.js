@@ -44,7 +44,7 @@ test('a v0.1 install with applied plugins (profile + core), an override, a pendi
   // a pending conflict + a "dsh upgraded" banner, as v0.1 stored them
   const r0 = reg();
   r0.plugins['lpm-git'].pending = { worktree: join(w.env.workDir, 'lpm-git'), branch: 'lpm-update', conflicts: ['shared.txt'], target: 'v2', startedAt: 1 };
-  r0.dshVersion = '0.9.0'; // v0.1 recorded an older dsh: starting under dsh 1.0.0 must raise the upgrade banner
+  r0.dshVersion = '0.9.0'; // v0.1 recorded an older dsh: starting under dsh 1.0.0 is a dsh upgrade
   (await import('../lib/registry.js')).saveRegistry(w.env.registryFile, r0);
   downgradeToV01();
 
@@ -63,19 +63,20 @@ test('a v0.1 install with applied plugins (profile + core), an override, a pendi
   assert.deepEqual(Object.keys(after.plugins).sort(), ['lpm-git', 'lpm-npm', CORE].sort(), 'no plugin lost');
   assert.deepEqual(Object.keys(after.quarantine), [], 'nothing was set aside');
 
-  // applied plugins stay applied, with the same deployed commits, and are adopted (not "broken")
-  assert.equal(after.plugins['lpm-npm'].applied, true);
+  // applied plugins are adopted (not "broken"), then returned to stock (ADR 0003) keeping their Running versions
+  assert.equal(after.plugins['lpm-npm'].applied, false);
   assert.equal(after.plugins['lpm-npm'].deployedSha, sha.npm);
-  assert.equal(after.plugins[CORE].applied, true);
+  assert.equal(after.plugins[CORE].applied, false);
   assert.equal(after.plugins[CORE].deployedSha, sha.core);
   assert.deepEqual(res.adopted.sort(), ['lpm-npm', CORE].sort());
   assert.equal(snapshotSha(realpathSync(w.env.stableLink('lpm-npm'))), sha.npm);
   assert.deepEqual(after.plugins['lpm-npm'].deployHistory, [sha.npm], 'rollback history seeded from the deployed commit');
 
-  // dependency override, pending conflict and dsh-upgrade banner survive
+  // dependency override and pending conflict survive, and the dsh upgrade is reported
   assert.deepEqual(after.plugins[CORE].depOverrides, { 'dep-x': '2.0.0' });
   assert.deepEqual(after.plugins['lpm-git'].pending.conflicts, ['shared.txt']);
-  assert.deepEqual([after.upgrade.from, after.upgrade.to], ['0.9.0', '1.0.0'], 'the dsh-upgrade banner is still raised');
+  assert.equal(after.upgrade, null);
+  assert.match(after.notices.map((n) => n.title).join(), /0\.9\.0 → 1\.0\.0/);
 
   // git repos and the core backup are untouched
   for (const [n, head] of Object.entries(repoHeads)) assert.equal(g(w.env.repoDir(n), 'rev-parse', 'local'), head, `${n}: local branch unchanged`);
@@ -84,8 +85,8 @@ test('a v0.1 install with applied plugins (profile + core), an override, a pendi
   // everything reads as healthy in the new state machine, and a second start changes nothing
   const s = await mgr.state(null);
   const byName = Object.fromEntries(s.plugins.map((p) => [p.name, p.status.id]));
-  assert.equal(byName['lpm-npm'], 'APPLIED');
-  assert.equal(byName[CORE], 'APPLIED');
+  assert.equal(byName['lpm-npm'], 'TRACKED');
+  assert.equal(byName[CORE], 'TRACKED');
   assert.equal(byName['lpm-git'], 'CONFLICT');
   assert.deepEqual(s.issues.filter((i) => i.severity === 'error'), []);
   const again = await createManager(w.env).startup(() => {});

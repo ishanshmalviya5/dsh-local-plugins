@@ -1,5 +1,5 @@
-// Known bug: after Save override the dialog still says the latest overrides are
-// applied, from the check of the override before it.
+// After Save override the dialog no longer says the latest overrides are
+// applied, which was the check of the override before it.
 import { test, expect } from '@playwright/test';
 import { addFromOrigin, fixture, openLocalPlugins } from './settings.mjs';
 
@@ -25,6 +25,5 @@ test('a saved override that is not applied is not shown as verified', async ({ p
   await card.getByRole('button', { name: 'Dependency overrides' }).click();
   await expect(dialog).toContainText('ms → 2.1.2');
 
-  test.fail(true, 'known bug, no ticket yet: the override check of an earlier Apply is still shown after Save override');
   await expect(dialog).not.toContainText('latest overrides applied', { timeout: 2000 });
 });

@@ -11,6 +11,8 @@ dsh plugins run with the user's full privileges. This plugin installs, builds an
 | `npm run build` for a git plugin | the plugin's own build script | **blocked**; asks first |
 | Loading the deployed plugin | the plugin itself, when dsh restarts | by design: Apply is your decision |
 
+**Reapply** sends an agent session a prompt that holds your commit subjects and captured features, without you pressing send. The agent runs with whatever permissions dsh gives its sessions, on repository content that includes upstream code. It starts when you press **Reapply**, with one exception: if you have changed Local Plugins itself, its Reapply starts at the first page load after a dsh upgrade. Nothing the agent commits is applied until you press **Apply**.
+
 You can answer **Allow this time** or **Always allow for this plugin**. "Always allow" is bound to the npm publisher account
 (or the git origin URL) you approved; a different publisher asks again. **Reapply all** never prompts: it only runs plugins you always allowed.
 

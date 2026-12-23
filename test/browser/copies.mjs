@@ -10,7 +10,8 @@ const MAX_TEXT = 5 * 1024 * 1024;
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    const st = lstatSync(p);
+    let st;
+    try { st = lstatSync(p); } catch (err) { if (err.code === 'ENOENT') continue; throw err; } // a running dsh's git locks come and go
     out.push({ p, st });
     if (st.isDirectory()) walk(p, out);
   }
@@ -21,7 +22,8 @@ const inside = (p, root) => p === root || p.startsWith(root + sep);
 
 function textOf(p, st) {
   if (!st.isFile() || st.size > MAX_TEXT) return null;
-  const buf = readFileSync(p);
+  let buf;
+  try { buf = readFileSync(p); } catch (err) { if (err.code === 'ENOENT') return null; throw err; }
   if (buf.includes(0)) return null; // binary
   return buf.toString('utf8');
 }

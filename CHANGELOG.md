@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0 — 2026-12-23
+
+Publish 0.3.1 first: npm has 0.3.0, which does not work on dsh 0.3.
+
+### Added
+- **After a dsh upgrade, plugins return to stock** at the first start: third-party plugins to their latest release, built-in ones to what the new dsh ships. Repos and commits are kept.
+- **After a reinstall of the same dsh, your Running versions are switched back on** at the first start, with no agent. A plugin you removed with `dsh plugin remove`, or installed another version of, is left as it is and shown as Link lost.
+- **`undo.mjs --reset`** does the reset from a terminal when dsh will not start. A Local Plugins that cannot load is taken out of dsh, and the way to retry is printed.
+- **Reapply.** After a dsh upgrade, a plugin whose changes were running offers **Reapply**: one click opens an agent and sends it a prompt with your commits (uncommitted edits are committed first), your captured features, the new dsh and the latest release. The agent commits; you review and **Apply**. One Reapply runs at a time per plugin; what an interrupted one left half done is kept in a `git stash`, never committed.
+- **A changed Local Plugins is reapplied without a click** at the first page load after the upgrade. If the agent cannot run, it stays stock, the Attention card says why, and **Reapply** tries again.
+- **Attention card.** Problems that need you (a restart needed, a conflicted, broken or disabled plugin) are listed in one card on any dsh page, with **Restart dsh web** when a restart is needed. **Dismiss** is remembered until a new problem appears. A newer release is still announced by a short toast.
+- **Local Plugins is listed as a local plugin** from the first start, with a repo made from the installed package and no changes of yours. It has no **Unlink**.
+- **Local Plugins applies its own changes.** Before a new version of it goes live it is started on an empty dsh home; one that could not manage your plugins is refused and the working one stays.
+- **Delete Local Plugins entirely.** Every other plugin goes back to stock, Local Plugins leaves dsh, and all repos move to the trash folder, which the confirmation shows. Nothing is erased.
+
+### Fixed
+- **Migrate keeps a git install on git.** A plugin installed from git at a `#tag`, `#branch` or `#commit` was silently migrated from npm. It is now migrated at that ref, or Migrate refuses and says why.
+- **Unlink after a registry rebuild** no longer installs `<name>@latest` for a git-origin plugin, which could fail or bring in an unrelated npm package. The original spec is now also recorded in the plugin's repo; for a repo added by an earlier release Unlink refuses and says how to reinstall the original yourself.
+- **Migrate warns about hand edits a build may overwrite.** For a plugin that builds itself at Apply, an operation log warning and a notice name the edited files.
+- **Captured features include the agent's replies** from the dsh session.
+- **Saving an override** no longer leaves the previous "Verified" message in the dialog.
+- **Delete Local Plugins** no longer touches another dsh profile: it refuses while another profile runs a tracked version, and never installs a plugin from elsewhere into this one.
+- A **Reapply** agent cut off by a restart is shown as failed and can be retried; **Restart dsh web** waits for a running one, and the automatic one starts after the restart.
+
 ## 0.3.1 — 2026-12-23
 
 ### Security

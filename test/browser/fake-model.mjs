@@ -49,6 +49,7 @@ function reply(res, model) {
 export async function startFakeModel({ port = 0 } = {}) {
   const requests = [];
   const blocked = [];
+  const model = { down: false }; // set `down` to refuse every request
   const server = http.createServer((req, res) => {
     if (!req.url.startsWith('/')) { // an absolute URL: a proxied request
       blocked.push(req.url);
@@ -64,6 +65,10 @@ export async function startFakeModel({ port = 0 } = {}) {
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       requests.push(body);
+      if (model.down) { // no model for this key
+        res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'no model is available' } }));
+        return;
+      }
       reply(res, body.model);
     });
   });
@@ -73,7 +78,7 @@ export async function startFakeModel({ port = 0 } = {}) {
     socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
-  return {
+  Object.assign(model, {
     url: `http://127.0.0.1:${server.address().port}`,
     requests,
     blocked,
@@ -81,5 +86,6 @@ export async function startFakeModel({ port = 0 } = {}) {
       server.close(resolve);
       server.closeAllConnections();
     }),
-  };
+  });
+  return model;
 }

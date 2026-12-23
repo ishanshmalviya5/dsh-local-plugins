@@ -22,11 +22,12 @@ test('createManager exposes the public manager facade', () => {
   const manager = createManager(w.env);
   const methods = [
     'boot', 'startup', 'healthy', 'cleanExit', 'repair', 'deletePlugin',
-    'diskUsage', 'cleanup', 'setSettings', 'dismissNotice', 'state', 'installed',
+    'diskUsage', 'cleanup', 'setSettings', 'dismissNotice', 'dismissProblems', 'state', 'installed',
     'commits', 'agentDraft', 'recordWorkSession', 'features', 'featureDraft',
     'migrate', 'addNew', 'checkUpdates', 'prepareSquash', 'prepareFeatures', 'reapplyAll',
     'update', 'finish', 'setTrust', 'abort', 'apply', 'restore', 'commit',
-    'applyDep', 'setDep',
+    'applyDep', 'setDep', 'reset',
+    'prepareReapply', 'reapplyDraft', 'claimReapply', 'reapplyRunning', 'reapplyStarted', 'reapplyFailed',
   ];
   assert.deepEqual(Object.keys(manager).sort(), [...methods].sort());
   for (const method of methods) assert.equal(typeof manager[method], 'function', method);

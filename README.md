@@ -18,7 +18,9 @@
 | **Let an AI agent change a plugin safely** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; it can't switch anything on — only you can |
 | **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
 | **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
-| **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Each plugin's running version is switched back on; built-in ones stay stock if the dsh version changed |
+| **Recover after dsh was upgraded or reinstalled** | Nothing: it happens at the next start | After an **upgrade** every plugin is back to stock, with your repos and commits kept; after a **reinstall** of the same dsh, your running versions are switched back on |
+| **Get your changes back after a dsh upgrade** | **Reapply** | An agent gets your commits and captured features and commits them again on the latest release; you review it and **Apply** |
+| **Notice problems without opening Settings** | nothing | One card lists what needs you, with **Restart dsh web** when needed; **Dismiss** hides it until a new problem appears |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
 | **See what you changed versus the original** | look at the card | "3 files changed vs original", and what is running right now |
 | **Stop customizing a plugin** | **Unlink**, then **Delete…** if you like | The original is back; your work is kept in a trash folder you can restore |
@@ -56,11 +58,16 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 ![A conflicting update: which files, and three safe choices](docs/images/conflict.png)
 </details>
 
+<details><summary><b>dsh was upgraded</b></summary>
+
+At the first start every plugin goes back to stock, so dsh works straight away. A plugin with changes of yours then offers **Reapply**: one click commits any uncommitted edits, opens an agent and sends it the prompt. Review its commit, then **Apply**. If you have changed Local Plugins itself, its Reapply starts without a click once dsh has been restarted and a page is open.
+</details>
+
 <details><summary><b>A change made things worse</b></summary>
 
 Click **Deploy exact commit…** and pick the version that worked. If dsh crashes right after you applied something, it notices, takes that code out (a built-in plugin gets its original back, a third-party one the newest upstream release that loads), and shows a message — your edits are saved for you to fix with **Work on it**.
 
-If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all` (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
+If dsh won't start at all, run this in a terminal to return every plugin to its stock latest release: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --reset` (`--all` instead puts back exactly what you had installed before) (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
 </details>
 
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>
@@ -71,6 +78,8 @@ If dsh won't start at all, run this in a terminal to put every original plugin b
 <details><summary><b>I want to remove a plugin from the list</b></summary>
 
 **Unlink** it first, then **Delete…** and type its name. Your work is moved to `~/.dsh/local-plugins/.trash/`, not erased. Move the folder back and press **Repair installation** to bring it back.
+
+Local Plugins lists itself too, and has no Unlink. **Delete Local Plugins…** removes it entirely: every other plugin goes back to the original first, and all your repos are moved to that trash folder.
 </details>
 
 <details><summary><b>I don't know what state things are in</b></summary>
@@ -93,7 +102,8 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 | **Changes pending** | you have newer or uncommitted work that isn't running | **Commit**, then **Apply** |
 | **Update available** | the author has a newer version | **Update** |
 | **Conflict** | an update needs your decision about some files | **Finish update** or **Abort** |
-| **Link lost** / **Reapply required** | dsh was upgraded or reinstalled | **Reapply all** (safe to repeat) |
+| **Not applied**, with **Reapply** | dsh was upgraded; your changes are kept but not running | **Reapply**, review, **Apply** |
+| **Link lost** / **Reapply required** | dsh was reinstalled and switching your version back on failed | **Reapply all** (safe to repeat) |
 | **Broken** | the records and the files disagree | **Repair installation** |
 | **Disabled** | it crashed dsh and was taken out so dsh could start | **Work on it**, fix, **Commit**, **Apply** |
 | **Not applied** | you track it, but dsh uses the normal plugin | **Apply** when you want yours |
@@ -108,7 +118,7 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 
 How this is guaranteed: [Security](docs/security.md) · [Recovery](docs/recovery.md) · [How it works](docs/architecture.md).
 
-## Compatibility — dsh-local-plugins 0.3.1
+## Compatibility — dsh-local-plugins 0.4.0
 
 | Where | Status |
 |---|---|

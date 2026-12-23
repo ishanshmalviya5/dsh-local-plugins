@@ -6,4 +6,4 @@ Local Plugins is itself a local plugin, added by default with no changes of your
 
 The script runs on the first start after an upgrade and can also be run from a terminal when dsh will not start.
 
-Status: accepted, not yet implemented.
+Status: accepted, implemented in 0.4.0.

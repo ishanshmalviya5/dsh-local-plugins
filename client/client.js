@@ -152,7 +152,7 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
     }
     return "unavailable";
   }
-  async function openAgent(draft, { navigate = true } = {}) {
+  async function openAgent(draft, { navigate = true, send = false } = {}) {
     const { workspaces, sessions, uiWorkspace, conversation, presets } = agentServices();
     if (!supportsAgentSessions({ workspaces, sessions, uiWorkspace, conversation, presets }) || !draft || typeof draft.path !== "string" || typeof draft.text !== "string") return "unavailable";
     const workspace = await workspaces.create({ path: draft.path });
@@ -167,11 +167,19 @@ function createHostAdapter({ ctx, document: document2, navigationAttempts = 60, 
     try {
       const scope = reference?.ctx ?? sessions.scope(sessionId);
       if (scope === void 0) return "unavailable";
-      const input = conversation.input.for(scope);
-      if (typeof input?.setDraft !== "function") return "unavailable";
-      input.setDraft(draft.text);
-      if (navigate) uiWorkspace.openSession(sessionId);
-      else unshown.set(sessionId, reference);
+      if (send) {
+        const session = sessions.sessionOf?.(scope) ?? sessions.binding?.(sessionId)?.session;
+        if (typeof session?.prompt !== "function") return "unavailable";
+        const sent = await session.prompt([{ type: "text", text: draft.text }], "queue");
+        if (!sent?.ok) throw new Error(`the prompt was not accepted: ${sent?.error?.message ?? "unknown error"}`);
+        if (navigate) uiWorkspace.openSession(sessionId);
+      } else {
+        const input = conversation.input.for(scope);
+        if (typeof input?.setDraft !== "function") return "unavailable";
+        input.setDraft(draft.text);
+        if (navigate) uiWorkspace.openSession(sessionId);
+        else unshown.set(sessionId, reference);
+      }
     } finally {
       if (unshown.get(sessionId) !== reference) release(reference);
     }
@@ -358,6 +366,28 @@ async function openFeatureAgent({
   close?.();
   return sessionId;
 }
+async function openReapplyAgent({
+  name: name2,
+  host,
+  navigate = true,
+  request = call,
+  wait = waitForOperation,
+  close
+}) {
+  try {
+    const { opId } = await request("prepareReapply", { name: name2 });
+    await wait(opId);
+    const draft = await request("reapplyDraft", { name: name2 });
+    const sessionId = assertAgentOpened(await host.openAgent(draft, { send: true, navigate }));
+    await request("reapplyStarted", { name: name2, sessionId });
+    close?.();
+    return sessionId;
+  } catch (err) {
+    if (err.code !== "REAPPLY_RUNNING") await request("reapplyFailed", { name: name2, error: err.message }).catch(() => {
+    });
+    throw err;
+  }
+}
 
 // lib/contract.js
 var API_VERSION = 2;
@@ -366,6 +396,7 @@ var ACTIONS = Object.freeze({
     "state",
     "installed",
     "dismissNotice",
+    "dismissProblems",
     "diskUsage",
     "setSettings",
     "cleanupPreview",
@@ -375,6 +406,10 @@ var ACTIONS = Object.freeze({
     "recordWorkSession",
     "features",
     "featureDraft",
+    "reapplyDraft",
+    "claimReapply",
+    "reapplyStarted",
+    "reapplyFailed",
     "op",
     "restart"
   ]),
@@ -384,6 +419,7 @@ var ACTIONS = Object.freeze({
     "check",
     "prepareSquash",
     "prepareFeatures",
+    "prepareReapply",
     "update",
     "finish",
     "abort",
@@ -431,6 +467,8 @@ var c = {
   muted: { color: "var(--dsw-alias-label-tertiary,#8b93a1)", fontSize: 12, lineHeight: 1.5 },
   card: { border: "1px solid var(--dsw-alias-border-l2,#e5e7eb)", borderRadius: 12, padding: "12px 14px", marginTop: 10, background: "var(--dsw-alias-bg-layer-1,#fff)" },
   row: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  // below dsh's dialogs, so it never covers one
+  attention: { position: "fixed", top: 56, right: 16, zIndex: 40, width: 320, pointerEvents: "auto", border: "1px solid var(--dsw-alias-border-l2,#e5e7eb)", borderLeft: "4px solid var(--dsw-alias-state-warn-primary,#b45309)", borderRadius: 12, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1,#fff)", boxShadow: "0 6px 24px rgba(0,0,0,.14)", fontSize: 13, lineHeight: 1.5 },
   banner: (tone) => ({
     borderLeft: `4px solid ${tone === "warn" ? "var(--dsw-alias-state-warn-primary,#b45309)" : tone === "error" ? "var(--dsw-alias-state-error-primary,#dc2626)" : "var(--dsw-alias-brand-primary,#4f6ef7)"}`,
     background: "var(--dsw-alias-bg-layer-2,#f3f4f6)",
@@ -712,14 +750,14 @@ function CleanupModal({ run, onClose }) {
     )
   );
 }
-function DeleteModal({ plugin, run, onClose }) {
+function DeleteModal({ plugin, trashDir, run, onClose }) {
   const [typed, setTyped] = (0, import_react2.useState)("");
   return (0, import_react2.createElement)(
     import_dsh_client_ui_primitives.Modal,
     {
       open: true,
       onClose,
-      title: `Delete local plugin ${plugin.name}?`,
+      title: plugin.self ? "Delete Local Plugins entirely?" : `Delete local plugin ${plugin.name}?`,
       closeLabel: "Close",
       footer: (0, import_react2.createElement)(
         "div",
@@ -734,12 +772,24 @@ function DeleteModal({ plugin, run, onClose }) {
     (0, import_react2.createElement)(
       "div",
       { style: { fontSize: 13, lineHeight: 1.6 } },
-      (0, import_react2.createElement)("p", { style: { marginTop: 0 } }, "This stops tracking the plugin. dsh is not affected (it already has the original back)."),
-      (0, import_react2.createElement)("p", null, "Your repo, with every commit and stash, is ", (0, import_react2.createElement)("strong", null, "moved to the trash folder"), " (not deleted) and can be moved back; deployment snapshots are removed because they can be rebuilt."),
+      plugin.self ? [
+        (0, import_react2.createElement)("p", { key: "what", style: { marginTop: 0 } }, "Every other plugin goes back to stock first. Then Local Plugins is removed from dsh."),
+        (0, import_react2.createElement)("p", { key: "where" }, "All your repos, with every commit and stash, are ", (0, import_react2.createElement)("strong", null, "moved to the trash folder"), " (not deleted):"),
+        (0, import_react2.createElement)("div", { key: "path", style: c.mono, "data-testid": "lp-delete-trash" }, trashDir)
+      ] : [
+        (0, import_react2.createElement)("p", { key: "what", style: { marginTop: 0 } }, "This stops tracking the plugin. dsh is not affected (it already has the original back)."),
+        (0, import_react2.createElement)("p", { key: "where" }, "Your repo, with every commit and stash, is ", (0, import_react2.createElement)("strong", null, "moved to the trash folder"), " (not deleted) and can be moved back; deployment snapshots are removed because they can be rebuilt.")
+      ],
       (0, import_react2.createElement)("p", null, `Type ${plugin.name} to confirm:`),
       (0, import_react2.createElement)("input", { style: { ...c.input, width: "100%" }, value: typed, placeholder: plugin.name, onChange: (e) => setTyped(e.target.value), "data-testid": "lp-delete-input" })
     )
   );
+}
+function reapplyText({ status, error }) {
+  if (status === "failed") return `Reapply could not run: ${error} It stays stock.`;
+  if (status === "done") return "The Reapply agent has finished. Review its commit, then Apply.";
+  if (status === "pending") return "Your changes are not running. Reapply has an agent rebuild them on this release.";
+  return "Reapply is running in its own session. Review its commit, then Apply.";
 }
 function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath, lastOp, issues, store }) {
   const stats = p.stats ?? {};
@@ -773,6 +823,21 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     } finally {
       agentLatch.current = false;
       setAgentBusy(false);
+    }
+  }
+  async function reapply() {
+    if (agentLatch.current) return;
+    agentLatch.current = true;
+    setAgentErr(null);
+    setAgentBusy(true);
+    try {
+      await openReapplyAgent({ name: p.name, host, close });
+    } catch (err) {
+      setAgentErr(err.message);
+    } finally {
+      agentLatch.current = false;
+      setAgentBusy(false);
+      store.refresh();
     }
   }
   return (0, import_react2.createElement)(
@@ -829,6 +894,11 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
       (0, import_react2.createElement)("div", null, myIssues.map((i) => (0, import_react2.createElement)("div", { key: i.code }, `\u2022 ${i.message}`))),
       (0, import_react2.createElement)("div", { style: { marginTop: 6 } }, (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => run("repair", {}) }, "Repair installation"))
     ),
+    p.reapply && (0, import_react2.createElement)(
+      "div",
+      { style: c.banner(p.reapply.status === "failed" ? "error" : "info"), "data-testid": "lp-reapply" },
+      reapplyText(p.reapply)
+    ),
     p.workSession && (0, import_react2.createElement)(
       "div",
       { style: c.banner("info"), "data-testid": "lp-work-session" },
@@ -851,10 +921,11 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     (0, import_react2.createElement)(
       "div",
       { style: { ...c.row, marginTop: 10 } },
-      allows("apply") && fixedSinceCrash && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "apply" || !st ? "primary" : "outline", disabled: busy || Boolean(p.pending), onClick: () => p.kind === "core" && !p.applied ? openModal({ kind: "confirm", title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run("apply", { name: p.name }) }) : run("apply", { name: p.name }) }, p.applied ? "Apply latest commit" : "Apply"),
+      p.reapply && !p.pending && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: ["pending", "failed"].includes(p.reapply.status) ? "primary" : "ghost", disabled: busy || p.reapply.busy || !host.capabilities.agentSessions, onClick: reapply, title: "Open an agent that rebuilds your changes on the latest release, and send it the prompt" }, p.reapply.busy ? "Reapply running" : "Reapply"),
+      allows("apply") && fixedSinceCrash && !p.untouched && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "apply" || !st ? "primary" : "outline", disabled: busy || Boolean(p.pending), onClick: () => p.kind === "core" && !p.applied ? openModal({ kind: "confirm", title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run("apply", { name: p.name }) }) : run("apply", { name: p.name }) }, p.applied ? "Apply latest commit" : "Apply"),
       p.update?.available && allows("update") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "update" ? "primary" : "outline", disabled: busy, onClick: () => run("update", { name: p.name }) }, "Update"),
-      p.applied && allows("restore") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => openModal({ kind: "confirm", title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === "core" ? "dsh goes back to the built-in package that shipped with it." : "dsh reinstalls the original version spec it had before (for example ^1.0.0)."} Your local repo stays tracked${p.pending ? ", and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back." : " \u2014 click Apply to switch back."}`, action: () => run("restore", { name: p.name }) }) }, "Unlink (restore original)"),
-      allows("delete") && !p.applied && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => openModal({ kind: "delete", plugin: p }), "data-testid": `lp-delete-${p.name}` }, "Delete\u2026"),
+      p.applied && !p.self && allows("restore") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => openModal({ kind: "confirm", title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === "core" ? "dsh goes back to the built-in package that shipped with it." : "dsh reinstalls the original version spec it had before (for example ^1.0.0)."} Your local repo stays tracked${p.pending ? ", and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back." : " \u2014 click Apply to switch back."}`, action: () => run("restore", { name: p.name }) }) }, "Unlink (restore original)"),
+      allows("delete") && (p.self || !p.applied) && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => openModal({ kind: "delete", plugin: p }), "data-testid": `lp-delete-${p.name}` }, p.self ? "Delete Local Plugins\u2026" : "Delete\u2026"),
       allows("commit") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => openModal({ kind: "commit", plugin: p }) }, "Commit"),
       allows("rollback") && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "rollback" ? "outline" : "ghost", disabled: busy, onClick: () => openModal({ kind: "rollback", plugin: p }) }, "Deploy exact commit\u2026"),
       allows("work") && !p.pending && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, {
@@ -1161,11 +1232,42 @@ function ConfirmModal({ title, body, action, onClose }) {
     (0, import_react2.createElement)("div", { style: { fontSize: 13, lineHeight: 1.6 } }, body)
   );
 }
+function useRestart(bootId, onError) {
+  const [restarting, setRestarting] = (0, import_react2.useState)(false);
+  async function restart() {
+    setRestarting(true);
+    try {
+      await call("restart");
+      const started = Date.now();
+      const poll = async () => {
+        try {
+          const next = await call("state", {}, { timeoutMs: 3e3 });
+          if (next.bootId && next.bootId !== bootId) {
+            location.reload();
+            return;
+          }
+        } catch {
+        }
+        if (Date.now() - started > 12e4) {
+          setRestarting(false);
+          onError("dsh web did not come back within 2 minutes \u2014 check the restart log in $DSH_HOME/logs.");
+          return;
+        }
+        setTimeout(poll, 1e3);
+      };
+      setTimeout(poll, 1e3);
+    } catch (err) {
+      setRestarting(false);
+      onError(err.message);
+    }
+  }
+  return [restarting, restart];
+}
 function LocalPluginsSection({ store, host, close }) {
   const { snapshot: s, error } = useStore(store);
   const [notice, setNotice] = (0, import_react2.useState)(null);
   const [modal, setModal] = (0, import_react2.useState)(null);
-  const [restarting, setRestarting] = (0, import_react2.useState)(false);
+  const [restarting, restart] = useRestart(s?.bootId, (text) => setNotice({ tone: "error", text }));
   const [workBusy, setWorkBusy] = (0, import_react2.useState)(false);
   const workLatch = (0, import_react2.useRef)(false);
   const compatibility = negotiateCompatibility(s?.contract, EXPECTED_API, host.capabilities);
@@ -1185,37 +1287,9 @@ function LocalPluginsSection({ store, host, close }) {
       setWorkBusy(false);
     }
   }
-  async function restart() {
-    setRestarting(true);
-    try {
-      const before = s.bootId;
-      await call("restart");
-      const started = Date.now();
-      const poll = async () => {
-        try {
-          const next = await call("state", {}, { timeoutMs: 3e3 });
-          if (next.bootId && next.bootId !== before) {
-            location.reload();
-            return;
-          }
-        } catch {
-        }
-        if (Date.now() - started > 12e4) {
-          setRestarting(false);
-          setNotice({ tone: "error", text: "dsh web did not come back within 2 minutes \u2014 check the restart log in $DSH_HOME/logs." });
-          return;
-        }
-        setTimeout(poll, 1e3);
-      };
-      setTimeout(poll, 1e3);
-    } catch (err) {
-      setRestarting(false);
-      setNotice({ tone: "error", text: err.message });
-    }
-  }
   const homePath = s?.env?.home ?? "";
   if (!s) return (0, import_react2.createElement)("div", { style: c.muted }, error ? `Could not load: ${error}` : "Loading\u2026");
-  const modalEl = !modal ? null : modal.kind === "add" ? (0, import_react2.createElement)(AddModal, { onClose: () => setModal(null), run }) : modal.kind === "commit" ? (0, import_react2.createElement)(CommitModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "rollback" ? (0, import_react2.createElement)(RollbackModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "features" ? (0, import_react2.createElement)(FeaturesModal, { plugin: modal.plugin, host, close, onClose: () => setModal(null) }) : modal.kind === "deps" ? (0, import_react2.createElement)(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "delete" ? (0, import_react2.createElement)(DeleteModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "cleanup" ? (0, import_react2.createElement)(CleanupModal, { onClose: () => setModal(null), run }) : (0, import_react2.createElement)(ConfirmModal, { ...modal, onClose: () => setModal(null) });
+  const modalEl = !modal ? null : modal.kind === "add" ? (0, import_react2.createElement)(AddModal, { onClose: () => setModal(null), run }) : modal.kind === "commit" ? (0, import_react2.createElement)(CommitModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "rollback" ? (0, import_react2.createElement)(RollbackModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "features" ? (0, import_react2.createElement)(FeaturesModal, { plugin: modal.plugin, host, close, onClose: () => setModal(null) }) : modal.kind === "deps" ? (0, import_react2.createElement)(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "delete" ? (0, import_react2.createElement)(DeleteModal, { plugin: modal.plugin, trashDir: s.env.trashDir, onClose: () => setModal(null), run }) : modal.kind === "cleanup" ? (0, import_react2.createElement)(CleanupModal, { onClose: () => setModal(null), run }) : (0, import_react2.createElement)(ConfirmModal, { ...modal, onClose: () => setModal(null) });
   return (0, import_react2.createElement)(
     "div",
     { "data-testid": "lp-section", style: { maxWidth: 720 } },
@@ -1344,19 +1418,67 @@ function NoticePopup({ store, host, notice, onDone, mutable }) {
     error && (0, import_react2.createElement)("div", { style: { ...c.banner("error"), marginTop: 10 }, role: "alert" }, `Could not open an agent session: ${error}`)
   );
 }
+function AttentionCard({ store, snapshot, mutable }) {
+  const [error, setError] = (0, import_react2.useState)(null);
+  const [restarting, restart] = useRestart(snapshot?.bootId, setError);
+  const problems = snapshot?.problems ?? [];
+  if (!problems.some((p) => !p.dismissed)) return null;
+  async function dismiss() {
+    try {
+      await call("dismissProblems", { ids: problems.map((p) => p.id) });
+      store.refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return (0, import_react2.createElement)(
+    "div",
+    { role: "region", "aria-label": "Needs your attention", "data-testid": "lp-attention", style: c.attention },
+    (0, import_react2.createElement)("strong", null, "Needs your attention"),
+    (0, import_react2.createElement)("ul", { style: { margin: "6px 0 0", paddingLeft: 18 } }, problems.map((p) => (0, import_react2.createElement)("li", { key: p.id }, p.text))),
+    error && (0, import_react2.createElement)("div", { style: c.banner("error"), role: "alert" }, error),
+    (0, import_react2.createElement)(
+      "div",
+      { style: { ...c.row, marginTop: 10, justifyContent: "flex-end" } },
+      problems.some((p) => p.kind === "restart") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", disabled: !mutable || restarting || Boolean(snapshot.op), onClick: restart }, restarting ? "Restarting\u2026" : "Restart dsh web"),
+      (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: !mutable, onClick: dismiss }, "Dismiss")
+    )
+  );
+}
+function useAutoReapply({ store, host, snapshot, mutable }) {
+  const latch = (0, import_react2.useRef)(false);
+  (0, import_react2.useEffect)(() => {
+    const due = snapshot?.plugins?.find((p) => p.reapply?.auto && ["pending", "starting"].includes(p.reapply.status));
+    if (!due || snapshot.restartNeeded || snapshot.op || !mutable || latch.current) return;
+    latch.current = true;
+    (async () => {
+      try {
+        const { claimed } = await call("claimReapply", { name: due.name });
+        if (!claimed) {
+          latch.current = false;
+          return;
+        }
+        await openReapplyAgent({ name: due.name, host, navigate: false });
+      } catch {
+      }
+      latch.current = false;
+      store.refresh();
+    })();
+  }, [store, host, snapshot, mutable]);
+}
 function Notifications({ store, host }) {
   const { snapshot } = useStore(store);
+  const { mutable } = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities);
   const [seen, setSeen] = (0, import_react2.useState)(() => /* @__PURE__ */ new Set());
   const markSeen = (...ids) => setSeen((x) => /* @__PURE__ */ new Set([...x, ...ids]));
   const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
-  if (popup) {
-    const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
-    return (0, import_react2.createElement)(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) });
-  }
+  const card = (0, import_react2.createElement)(AttentionCard, { key: "attention", store, snapshot, mutable });
+  useAutoReapply({ store, host, snapshot, mutable });
+  if (popup) return [card, (0, import_react2.createElement)(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) })];
   const updates = (snapshot?.plugins ?? []).filter((p) => p.update?.available).map((p) => ({ name: p.name, id: `${p.name}@${p.update.target}` })).filter((u) => !seen.has(u.id));
-  if (!updates.length) return null;
+  if (!updates.length) return card;
   const what = updates.length === 1 ? `Update available for ${updates[0].name}` : `Updates available for ${updates.map((u) => u.name).join(", ")}`;
-  return (0, import_react2.createElement)(import_dsh_client_ui_primitives.Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings \u2192 Local Plugins.`, holdMs: 8e3, onDone: () => markSeen(...updates.map((u) => u.id)) });
+  return [card, (0, import_react2.createElement)(import_dsh_client_ui_primitives.Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings \u2192 Local Plugins.`, holdMs: 8e3, onDone: () => markSeen(...updates.map((u) => u.id)) })];
 }
 function apply(ctx) {
   const store = createStateStore();

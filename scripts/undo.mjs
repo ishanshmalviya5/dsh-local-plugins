@@ -7,6 +7,8 @@
 //   node undo.mjs --list                       show what is applied
 //   node undo.mjs --all                        restore every applied plugin
 //   node undo.mjs <plugin> [<plugin> …]        restore just these
+//   node undo.mjs --reset                      the reset dsh does after an upgrade: every plugin to
+//                                              its stock latest release, repos and commits kept
 // Options: --profile <name> (default web) · --home <dir> (default $DSH_HOME or ~/.dsh)
 //          --dsh-root <dir> (the @deepseek-ai/dsh install; found from `dsh` on PATH when omitted)
 //
@@ -25,7 +27,7 @@ const has = (n) => argv.includes(n);
 const VALUED = ['--profile', '--home', '--dsh-root'];
 const names = argv.filter((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
 // An option that is silently ignored (a typo, `--home=dir`) would make this act on the default home.
-const bad = argv.find((a, i) => a.startsWith('-') && !['--list', '--all'].includes(a) && !(VALUED.includes(a) && argv[i + 1] && !argv[i + 1].startsWith('-')));
+const bad = argv.find((a, i) => a.startsWith('-') && !['--list', '--all', '--reset'].includes(a) && !(VALUED.includes(a) && argv[i + 1] && !argv[i + 1].startsWith('-')));
 if (bad) {
   console.error(`unknown option or missing value: ${bad} (write "--home <dir>"); nothing was changed`);
   process.exit(1);
@@ -56,6 +58,18 @@ if (!existsSync(env.registryFile)) { console.error(`no registry at ${env.registr
 // (an unfinished crash revert may have taken a plugin out without restoring the original)
 const applied = Object.values(loadRegistry(env.registryFile).plugins).filter((p) => p.applied || p.revert);
 
+if (has('--reset')) {
+  if (names.length || has('--all') || has('--list')) { console.error('--reset is used on its own; nothing was changed'); process.exit(1); }
+  const r = await createManager(env).reset((l) => console.log(`  ${l}`), { terminal: true });
+  for (const name of r.reset) console.log(`reset ${name}`);
+  for (const f of r.failed) console.error(`FAILED ${f.name}: ${f.error}`);
+  const again = `node "${fileURLToPath(import.meta.url)}" --reset --home "${dshHome}" --profile ${env.profile}`;
+  console.log(`\nYour repos, with all their commits, are kept in ${env.root}.`);
+  if (r.retry) console.log(`dsh-local-plugins cannot load, so dsh runs without it (${r.selfRemoved}).\n${r.retry}`);
+  console.log(r.failed.length ? `${r.failed.length} failed. Fix the reason above and run again: ${again}` : `done. Start dsh again (dsh --profile ${env.profile}); Apply in Settings → Local Plugins switches your version back on.`);
+  process.exit(r.failed.length ? 1 : 0);
+}
+
 if (has('--list') || (!has('--all') && !names.length)) {
   if (!applied.length) console.log('nothing is applied');
   for (const p of applied) console.log(`${p.name}  (${p.kind}, deployed ${String(p.deployedSha).slice(0, 12)})`);
@@ -68,7 +82,7 @@ const mgr = createManager(env);
 let failed = 0;
 for (const name of targets) {
   try {
-    await mgr.restore({ name }, (l) => console.log(`  ${l}`));
+    await mgr.restore({ name }, (l) => console.log(`  ${l}`), { emergency: true });
     console.log(`restored ${name}`);
   } catch (err) {
     failed++;
