@@ -273,3 +273,12 @@ test('a Reapply agent is sent its prompt, and a send that is refused is recorded
   assert.match(calls.at(-1)[1].error, /no model/);
   assert.equal(calls.at(-1)[0], 'reapplyFailed');
 });
+
+test('a Reapply refused because one is running does not mark the running one failed', async () => {
+  const { openReapplyAgent } = await import('../client/agent-flows.js');
+  const calls = [];
+  const request = async (action) => { calls.push(action); return { opId: 1 }; };
+  const wait = async () => { throw Object.assign(new Error('already running'), { code: 'REAPPLY_RUNNING' }); };
+  await assert.rejects(openReapplyAgent({ name: 'p', host: {}, request, wait }), /already running/);
+  assert.deepEqual(calls, ['prepareReapply']);
+});

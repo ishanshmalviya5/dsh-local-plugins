@@ -75,7 +75,7 @@ export async function openReapplyAgent({
     close?.();
     return sessionId;
   } catch (err) {
-    await request('reapplyFailed', { name, error: err.message }).catch(() => {});
+    if (err.code !== 'REAPPLY_RUNNING') await request('reapplyFailed', { name, error: err.message }).catch(() => {});
     throw err;
   }
 }
