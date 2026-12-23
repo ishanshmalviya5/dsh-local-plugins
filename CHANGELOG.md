@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — 2026-12-23
 
 ### Fixed
+- **Works on dsh 0.3** (tested on 0.3.0-rc.4) as well as 0.2.2-rc.5. 0.3.0 refused to serve its API on dsh 0.3, where dsh authenticates the request itself.
 - **dsh 0.2: settings can be saved after a crash revert.** The reverted plugin could not import dsh's packages until a restart (`ERR_MODULE_NOT_FOUND … @deepseek-ai/dsh-tools`), and dsh then refused to save settings, so the Preview Notice could not be acknowledged. A deployed snapshot now links its `@deepseek-ai` peer dependencies to the copy dsh runs.
 - **An operation no longer fails now and then with `index.lock: File exists`.** Reading a plugin's state could refresh its repo's git index just as Save, Apply or Remove override was committing.
 - **Work on it fills the new session's prompt every time.** dsh drops an unshown session's draft when nothing holds the session; it is now held until the session is shown. The crash pop-up now stays and says why when it cannot open a session, instead of closing silently.
@@ -27,7 +28,7 @@
 - A real installed folder is copied to `.backup/` before Apply, Reapply all, Unlink or a crash revert replaces it, and a new backup of a built-in package no longer overwrites an earlier one.
 
 ### Added
-- Verified compatibility with the current npm `latest` dsh release, **0.2.2-rc.5**, and its Cordis **4.1.0** runtime. The isolated live suite passes all 18 scenarios.
+- A browser suite (`npm run test:browser`) that drives an isolated dsh 0.2.2-rc.5 (Cordis 4.1) and the latest release, 0.3.0-rc.4 (Cordis 4.2), with a local fake model for agent flows.
 - **Deploy features.** A Work-on-it session is bound to its starting commit, and the next normal Apply captures an immutable feature record: exact patch, touched files, commit metadata, redacted full session context and a readable summary. One or many captured features can be selected in a modal and handed to a Creator-mode agent; the separate **Deploy exact commit…** path remains deterministic and unchanged.
 - Shared server/client action and API compatibility contract. Unknown versions are read-only, and optional Settings navigation and agent-session capabilities degrade explicitly instead of failing the whole client.
 - Operation history is restored from a compact JSONL log after restart, retaining status, action, commit/snapshot metadata and static recovery advice without persisting arbitrary request, result, error or log data.
@@ -38,6 +39,9 @@
 - Replaced the **Local plugins** sidebar button with an update-available toast (dsh `shell.overlay` slot). Crash popups still appear.
 - Lower idle cost. `state` answers the per-plugin git facts from a 20 s cache (override with `LPM_GIT_CACHE_TTL_MS`, `0` disables), dropped whenever an operation starts or finishes; at most 4 repos are inspected at once. `state` takes an optional `{ "fresh": true }` to bypass the cache (the web client sends it for user-driven reads, not for timer polls). The web client skips idle polls while the tab is hidden. The startup update check runs 4 origins at a time instead of one by one. Response shapes are unchanged.
 - Split client host/state adapters and agent-draft construction into focused modules while preserving the public manager and Cordis entrypoint contracts. Response shapes are unchanged.
+
+### Known issues
+- After **Save override**, the Dependency overrides dialog still shows the check of the previous **Apply override**. The card correctly says the new override is not applied.
 
 ## 0.3.0 — 2026-10-22
 

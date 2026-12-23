@@ -19,7 +19,7 @@ The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`).
 `cannot reach the origin` / `cannot reach npm` → connection or access; nothing was changed. `the pinned tag … no longer exists` → the origin deleted it; your pinned copy is unchanged. `renamed upstream` → the origin published the package under a new name; add that package separately. `unsupported manifest` → update dsh-local-plugins.
 
 ## A broken deployment
-**Deploy older commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
+**Deploy exact commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
 
 ```bash
 node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all

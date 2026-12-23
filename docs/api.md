@@ -14,8 +14,8 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 
 | Rule | Behaviour |
 |---|---|
-| Authentication | Every request goes through dsh's own `connection.requestRejection(req)` (cookie/token + Host/Origin fence). `401 UNAUTHORIZED` / `403 FORBIDDEN` on refusal. |
-| Fail closed | If dsh's check is not available, **nothing is served**: `503 UNAVAILABLE`. |
+| Authentication | dsh's own (cookie/token + Host/Origin fence). On dsh 0.2 every request goes through `connection.requestRejection(req)` (`401 UNAUTHORIZED` / `403 FORBIDDEN` on refusal); on dsh 0.3 the route is registered with `auth: 'required'` and dsh refuses before the handler runs. |
+| Fail closed | With neither that check nor a caller admitted by dsh, **nothing is served**: `503 UNAVAILABLE`. |
 | Method | `POST` only (`405 METHOD_NOT_ALLOWED`). Unknown action: `404 NOT_FOUND`. |
 | Content type | Must be `application/json` (`415 UNSUPPORTED_MEDIA_TYPE`) — a cross-site `<form>` cannot send it. |
 | Body | A JSON object, at most 1 MB (`400 INVALID_INPUT`, `413 BODY_TOO_LARGE`). |

@@ -5,7 +5,7 @@ One function (`deriveStatus` in `lib/status.js`) decides a plugin's state; the A
 | State | Meaning | Primary action | Allowed actions | UI |
 |---|---|---|---|---|
 | **TRACKED** ("Not applied") | repo exists, nothing deployed | Apply | apply, update, commit, setDep, trust, repair, work, **delete** | grey tag |
-| **APPLIED** | a commit is live, nothing waiting | Deploy older commit… (rollback) | apply, update, restore, commit, setDep, trust, rollback, repair, work | green tag |
+| **APPLIED** | a commit is live, nothing waiting | Deploy exact commit… (rollback) | apply, update, restore, commit, setDep, trust, rollback, repair, work | green tag |
 | **CHANGES_PENDING** | applied, but newer or uncommitted work is not | Apply | same as APPLIED | amber tag, "n newer commit(s) not applied" |
 | **UPDATE_AVAILABLE** | the origin has a newer release | Update | same as APPLIED | amber tag + Update button |
 | **CONFLICT** | an update stopped on merge conflicts; nothing was activated | Finish update | finish, abort, restore, trust, repair, work | red tag + conflict banner (files, worktree path, Fix with agent) |

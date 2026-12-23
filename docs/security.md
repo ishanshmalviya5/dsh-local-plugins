@@ -16,8 +16,8 @@ You can answer **Allow this time** or **Always allow for this plugin**. "Always 
 
 ## Trust boundaries
 
-* **The HTTP API** is reachable only through dsh's own authentication (token cookie + Host/Origin checks). If that check is unavailable
-  the API serves nothing. Requests must be `application/json` (closes simple cross-site form posts) and are limited to 1 MB.
+* **The HTTP API** is reachable only through dsh's own authentication (token cookie + Host/Origin checks): called per request on dsh 0.2,
+  applied by dsh to the route on dsh 0.3. If neither is there the API serves nothing. Requests must be `application/json` (closes simple cross-site form posts) and are limited to 1 MB.
 * **The registry file** (`$DSH_HOME/local-plugins/registry.json`) is treated as untrusted input. On every load each entry is validated; core
   package paths must be exactly `<node_modules>/<name>` where dsh resolves the package, backups must live under `.backup`, worktrees under `.work`,
   and plugin names must be valid npm names. Entries that fail are **quarantined** (kept, never acted on).

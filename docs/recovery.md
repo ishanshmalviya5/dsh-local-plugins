@@ -72,4 +72,4 @@ A **corrupt registry** is copied to `registry.json.corrupt-<time>` and rebuilt f
 
 ## Rollback
 
-*Deploy older commit…* applies any commit of `local`. The previous deployment is always kept; older ones are kept up to `settings.keepSnapshots` (default 3, `LPM_KEEP_SNAPSHOTS` overrides) and rebuilt from git if missing. A failed rollback leaves the current deployment live; repeating one is a no-op.
+*Deploy exact commit…* applies any commit of `local`. The previous deployment is always kept; older ones are kept up to `settings.keepSnapshots` (default 3, `LPM_KEEP_SNAPSHOTS` overrides) and rebuilt from git if missing. A failed rollback leaves the current deployment live; repeating one is a no-op.

@@ -58,7 +58,7 @@ Press **Check now** (it also checks shortly after dsh starts). A plugin with new
 
 <details><summary><b>A change made things worse</b></summary>
 
-Click **Deploy older commit…** and pick the version that worked. If dsh itself starts misbehaving right after you applied something, it notices, puts the last working version back, and shows a message — your edits are saved for you to fix with **Work on it**.
+Click **Deploy exact commit…** and pick the version that worked. If dsh crashes right after you applied something, it notices, takes that code out (a built-in plugin gets its original back, a third-party one the newest upstream release that loads), and shows a message — your edits are saved for you to fix with **Work on it**.
 
 If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all` (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
 </details>
@@ -108,16 +108,16 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 
 How this is guaranteed: [Security](docs/security.md) · [Recovery](docs/recovery.md) · [How it works](docs/architecture.md).
 
-## Compatibility — dsh-local-plugins 0.3.0
+## Compatibility — dsh-local-plugins 0.3.1
 
 | Where | Status |
 |---|---|
-| macOS (Apple silicon), Node 26 | ✅ **Supported.** Tested by hand end to end against a real dsh, and in CI |
+| macOS (Apple silicon), Node 26 | ✅ **Supported.** Tested end to end in a browser against an isolated dsh, and in CI |
 | Linux (Ubuntu), Node 26 | 🟡 Lint, all unit tests and package checks pass in CI. Not yet tried end to end against a real dsh |
 | Linux, Node 22 / 24 | 🟡 Same CI results, but outside the supported range (needs Node 26 or newer) |
 | Windows | ❌ Not supported — it says so and doesn't start |
 
-Built and tested against **dsh 0.2.2-rc.5 / Cordis 4.1.0**. Upgrading from version 0.1 needs nothing from you: your plugins stay exactly as they are (details in the [CHANGELOG](CHANGELOG.md)).
+Tested against **dsh 0.2.2-rc.5 (Cordis 4.1) and dsh 0.3.0-rc.4 (Cordis 4.2)**. Upgrading from version 0.1 needs nothing from you: your plugins stay exactly as they are (details in the [CHANGELOG](CHANGELOG.md)).
 
 ## Good to know
 

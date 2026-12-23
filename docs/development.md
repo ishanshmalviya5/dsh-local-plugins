@@ -8,7 +8,7 @@ npm test               # unit + integration tests (node:test, temp dirs, no dsh,
 npm run check:package  # pack the tarball, inspect it, install it into an empty project and use it
 npm run check          # lint + test + check:package
 npm run test:e2e       # scenarios against an isolated live dsh (see below)
-npm run test:browser   # Playwright smoke test against a fresh, isolated latest dsh (temporary HOME, port 3092)
+npm run test:browser   # Playwright suite against fresh, isolated dsh installs (temporary HOME, port 3092)
 npm run bench          # performance numbers (docs/performance.md)
 ```
 
@@ -20,7 +20,7 @@ Requirements: Node >= 26, `git` and `npm` on `PATH`, macOS or Linux. Tested by t
 |---|---|---|
 | unit / integration | `test/*.test.js` | registry schema + migrations, state machine, journal + recovery, fault injection at every stage, crash loop, rollback/retention, git/npm sources (fake `npm`, local bare repos), overrides, security (tampered registry, hostile tarballs, traversal, permissions), API contract (mock requests), process runner, v0.1 upgrade |
 | end to end | `test/e2e/api-scenarios.mjs` | 18 scenarios over HTTP against a real, isolated dsh on `:3091` (`DSH_HOME=~/.dsh-test/home`) — never your real one |
-| browser (Playwright) | `test/browser/` | `npm run test:browser`: dsh 0.2.2-rc.5 and the latest published dsh are each prepared once under a temporary HOME, then for each version every `*.spec.mjs` runs against its own fresh copy (own `DSH_HOME`, dsh web torn down after the file; the copy is checked for links back to the original). No retries; screenshots and traces kept under `playwright-results/` on failure. Needs the Chromium from `npx playwright install chromium`. Set `DSH_VERSION` to test only one dsh version, `DSH_BROWSER_PORT` for the port, `DSH_BROWSER_SPECS` to run a subset, `DSH_BROWSER_REPEAT=10` to run every spec file 10 times, each on a fresh copy (any failure fails the run). On 0.2 every test that opens the Local Plugins page (`test/browser/settings.mjs`) is an expected failure until [#15](https://github.com/ishanshmalviya5/dsh-local-plugins/issues/15) is fixed. Agent flows need no API key: a spec file listed in `FAKE_MODEL_SPECS` (`run.mjs`) gets a dsh pointed at a local fake model on the port after the dsh one, starts it with `startFakeModel` (`fake-model.mjs`) and reads `requests` (what the model received) and `blocked` (outside addresses dsh tried, refused) |
+| browser (Playwright) | `test/browser/` | `npm run test:browser`: dsh 0.2.2-rc.5 and the latest published dsh are each prepared once under a temporary HOME, then for each version every `*.spec.mjs` runs against its own fresh copy (own `DSH_HOME`, dsh web torn down after the file; the copy is checked for links back to the original). No retries; screenshots and traces kept under `playwright-results/` on failure. Needs the Chromium from `npx playwright install chromium`. Set `DSH_VERSION` to test only one dsh version, `DSH_BROWSER_PORT` for the port, `DSH_BROWSER_SPECS` to run a subset, `DSH_BROWSER_REPEAT=10` to run every spec file 10 times, each on a fresh copy (any failure fails the run). Agent flows need no API key: a spec file listed in `FAKE_MODEL_SPECS` (`run.mjs`) gets a dsh pointed at a local fake model on the port after the dsh one, starts it with `startFakeModel` (`fake-model.mjs`) and reads `requests` (what the model received) and `blocked` (outside addresses dsh tried, refused) |
 | performance | `test/bench.mjs` | see [performance.md](performance.md) |
 
 ### Fault injection
