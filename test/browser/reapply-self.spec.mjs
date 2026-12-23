@@ -43,7 +43,12 @@ test('a changed Local Plugins starts its own Reapply, and can be retried when th
   recordOlderDsh();
 
   model.down = true;
-  await page.goto(await startDsh(children, { ...fakeModelEnv(port), LPM_NPM_FIXTURES }));
+  const env = { ...fakeModelEnv(port), LPM_NPM_FIXTURES };
+  await page.goto(await startDsh(children, env));
+  await expect(page.getByTestId('lp-attention')).toContainText('Restart dsh web', { timeout: 120_000 });
+  expect(model.requests, 'nothing is sent before the restart').toEqual([]);
+  await Promise.all(children.splice(0).map((c) => stopGroup(c)));
+  await page.goto(await startDsh(children, env));
   const attention = page.getByTestId('lp-attention');
   await expect(attention).toContainText(`${SELF}: Reapply could not run, so it stays stock.`, { timeout: 120_000 });
   expect(model.requests.map(userText).join()).toContain(`Reapply my changes to the local dsh plugin \`${SELF}\``);

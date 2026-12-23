@@ -26,7 +26,7 @@ test('a rebuilt registry still shows a live built-in plugin as Applied, and Unli
   await settings.getByRole('button', { name: 'Repair installation' }).first().click();
 
   await page.getByRole('dialog', { name: 'The registry was damaged and has been rebuilt' }).getByRole('button', { name: 'OK' }).click({ timeout: 60_000 });
-  await expect(settings.getByText('Applied', { exact: true })).toBeVisible();
+  await expect(settings.getByTestId(`lp-card-${NAME}`).getByText('Applied', { exact: true })).toBeVisible();
   await settings.getByRole('button', { name: 'Unlink (restore original)' }).click();
   await page.getByRole('dialog').last().getByRole('button', { name: /^(Confirm|Unlink|Continue|OK)/ }).click();
   await expect(settings.getByRole('button', { name: 'Apply', exact: true })).toBeVisible({ timeout: 90_000 });
