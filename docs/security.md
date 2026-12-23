@@ -16,11 +16,14 @@ You can answer **Allow this time** or **Always allow for this plugin**. "Always 
 
 ## Trust boundaries
 
-* **The HTTP API** is reachable only through dsh's own authentication (token cookie + Host/Origin checks). If that check is unavailable
-  the API serves nothing. Requests must be `application/json` (closes simple cross-site form posts) and are limited to 1 MB.
+* **The HTTP API** is reachable only through dsh's own authentication (token cookie + Host/Origin checks): called per request on dsh 0.2,
+  applied by dsh to the route on dsh 0.3. If neither is there the API serves nothing. Requests must be `application/json` (closes simple cross-site form posts) and are limited to 1 MB.
 * **The registry file** (`$DSH_HOME/local-plugins/registry.json`) is treated as untrusted input. On every load each entry is validated; core
   package paths must be exactly `<node_modules>/<name>` where dsh resolves the package, backups must live under `.backup`, worktrees under `.work`,
   and plugin names must be valid npm names. Entries that fail are **quarantined** (kept, never acted on).
+* **Captured feature artifacts** live inside the plugin repo's `.git/lpm/features/`, not in the distributable package or registry. Directories are
+  `0700` and files are `0600`; raw patches remain private and exact, session events are recursively redacted, and raw patch/session bodies are never
+  returned by list/state API responses.
 * **Package archives** are checked before extraction (no absolute or `..` entries) and after (no symlinks pointing outside, no devices/fifos).
 * **Inputs** — package names, versions/ranges, git locations and refs — are validated; nothing starting with `-` can reach `git` or `npm` as an
   option, `--` separates positional arguments, no shell is ever used (arguments are passed as arrays), and git's `ext::` transport is not accepted.
@@ -36,12 +39,14 @@ You can answer **Allow this time** or **Always allow for this plugin**. "Always 
 ## Secrets
 
 Every line a child process prints, every operation error, every URL shown in the UI and the structured operation log go through one redaction pass
-(URL credentials, GitHub/npm/`sk-` tokens, auth headers, `.npmrc` auth, `token=`/`password=` pairs). Registry entries keep the original git URL (it is needed to fetch) in a `0600` file; the UI only ever receives the redacted form.
+(URL credentials, GitHub/npm/`sk-` tokens, auth headers, `.npmrc` auth, `token=`/`password=` pairs). Every API response is also scrubbed of URL credentials as a whole, so a field that stored an address as typed cannot carry one out. A request whose address had to be masked is not offered for **Retry**. Operation log entries written by 0.3.0 and earlier are cleaned at start.
+
+A password or token in a git address is still **stored**, because git needs it: in the registry (`0600`), in the plugin repo's `.git/config`, and in the profile's `package.json` when dsh installs from that address. Anything that can read those files, including an agent session working in the plugin repo, can read it. Prefer SSH or a git credential helper.
 
 ## Residual risks (accepted)
 
 * Anyone who can use your dsh login can drive this API, i.e. can run builds you approved before. Protect the dsh token like a shell.
 * "Allow" means *trust the code*: scripts run with your privileges. The publisher binding limits silent takeover; it cannot judge intent.
 * The load check proves files parse and entries exist; it does not execute the plugin.
-* A plugin that crashes dsh before this manager loads cannot be reverted automatically — use `scripts/undo.mjs` from a terminal.
+* A plugin that crashes dsh before this manager loads cannot be reverted automatically — use `<dsh home>/local-plugins/.undo/scripts/undo.mjs` from a terminal.
 * Windows is not supported (symlinks, POSIX permissions); the plugin refuses to start there.

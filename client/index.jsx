@@ -1,111 +1,23 @@
 // dsh-local-plugins web client:
 //   - Settings → "Local Plugins": list, add/migrate, update/conflicts, apply/restore,
 //     commit, rollback, dependency overrides, Reapply all, Restart
-//   - sidebar footer badge: updates + conflicts + restart-needed count
+//   - shell overlay: crash popup and update-available toast
 //   - "Work on it" / "Fix with agent": a new dsh session (Creator mode, the `cordis` preset) in the
 //     plugin folder with a prefilled, unsent draft
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Modal, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives';
+import createHostAdapter from './host.js';
+import { call, createStateStore, useStore } from './state.js';
+import { openFeatureAgent, openManagedAgent } from './agent-flows.js';
+import { API_VERSION } from '../lib/contract.js';
+import { negotiateCompatibility } from '../lib/compatibility.js';
 
 const name = 'dsh-local-plugins';
-const inject = ['slots', 'remote', 'remote.agentPresets'];
+const inject = ['slots'];
 
-const API = '/local-plugins-api';
 const SECTION_ID = 'local-plugins';
 const SECTION_LABEL = 'Local Plugins';
-const AGENT_PRESET = 'cordis'; // Creator mode
-
 // ---------- data ----------
-
-/** POST an action. Every call has a timeout: a request caught by a restarting
- *  server can otherwise hang forever and freeze the poller. */
-async function call(action, body = {}, { timeoutMs = 15000 } = {}) {
-  const res = await fetch(`${API}/${action}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    credentials: 'same-origin',
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  let data;
-  try { data = await res.json(); } catch { throw new Error(`${action}: HTTP ${res.status}`); }
-  if (!data.ok) {
-    const e = data.error ?? {};
-    throw Object.assign(new Error(typeof e === 'string' ? e : e.message ?? `${action} failed`), { code: e.code, details: e.details });
-  }
-  return data.value;
-}
-
-/** One shared poller for the section and the sidebar badge. */
-function createStateStore() {
-  let snapshot = null;
-  let error = null;
-  const listeners = new Set();
-  let timer = null;
-  let inflight = false;
-  const emit = () => { for (const l of listeners) l(); };
-  async function refresh() {
-    if (inflight) return;
-    inflight = true;
-    try { snapshot = await call('state'); error = null; } catch (err) { error = err.message; }
-    inflight = false;
-    emit();
-    schedule();
-  }
-  function schedule() {
-    clearTimeout(timer);
-    if (!listeners.size) return;
-    timer = setTimeout(refresh, snapshot?.op ? 1000 : 15000);
-  }
-  return {
-    get: () => ({ snapshot, error }),
-    refresh,
-    subscribe(l) {
-      listeners.add(l);
-      if (listeners.size === 1) refresh();
-      return () => { listeners.delete(l); if (!listeners.size) clearTimeout(timer); };
-    },
-  };
-}
-
-function useStore(store) {
-  const [, force] = useState(0);
-  useEffect(() => store.subscribe(() => force((n) => n + 1)), [store]);
-  return store.get();
-}
-
-function attentionCount(s) {
-  if (!s) return 0;
-  let n = s.restartNeeded ? 1 : 0;
-  if (s.upgrade) n++;
-  for (const p of s.plugins) if (p.pending || p.update?.available || p.disabled || p.status?.id === 'BROKEN') n++;
-  n += (s.notices ?? []).length;
-  if (s.registryError) n++;
-  return n;
-}
-
-// ---------- agent session ----------
-
-async function openAgentSession(ctx, { path, text }) {
-  const workspaces = ctx.get('workspaces');
-  const sessions = ctx.get('sessions');
-  const ws = await workspaces.create({ path });
-  const sid = await sessions.create({ workspaceId: ws.workspaceId });
-  // Creator mode (the `cordis` preset) is dsh's mode for building and changing plugins, which is what these sessions do.
-  // If this dsh has no such preset, fall back to the everyday one rather than failing to open the session.
-  for (const preset of [AGENT_PRESET, 'standard']) {
-    try {
-      const r = await ctx.remote.agentPresets.select(sid, preset);
-      if (!r || r.ok !== false) break;
-      console.warn(`[dsh-local-plugins] preset "${preset}" refused`, r.error);
-    } catch (err) {
-      console.warn(`[dsh-local-plugins] preset "${preset}" failed`, err);
-    }
-  }
-  ctx.get('uiWorkspace').openSession(sid);
-  ctx.get('conversation').input.for(sessions.scope(sid)).setDraft(text);
-  return sid;
-}
 
 // ---------- styles ----------
 
@@ -138,8 +50,12 @@ function tilde(str, home) {
 
 // ---------- section ----------
 
-function useAction(store, setNotice) {
+function useAction(store, setNotice, mutable) {
   return useCallback(async (action, body, okText) => {
+    if (!mutable) {
+      setNotice({ tone: 'error', text: 'This page is read-only because the client and server APIs do not match. Reload after updating dsh.' });
+      return;
+    }
     try {
       await call(action, body);
       if (okText) setNotice({ tone: 'info', text: okText });
@@ -147,13 +63,13 @@ function useAction(store, setNotice) {
       setNotice({ tone: 'error', text: err.message });
     }
     store.refresh();
-  }, [store, setNotice]);
+  }, [store, setNotice, mutable]);
 }
 
-const EXPECTED_API = 2;
+const EXPECTED_API = API_VERSION;
 const fmtBytes = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(0, Math.round((n || 0) / 1024))} KB`);
 const fmtDur = (ms) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
-const VERB = { apply: 'Applying', update: 'Updating', 'finish update': 'Finishing the update of', 'abort update': 'Aborting the update of', 'restore original': 'Unlinking', commit: 'Committing', 'dependency override': 'Saving a dependency override for', migrate: 'Migrating', add: 'Adding', check: 'Checking for updates', 'reapply all': 'Reapplying', repair: 'Repairing the installation', delete: 'Deleting', cleanup: 'Cleaning up', trust: 'Changing script permission for', 'startup recovery': 'Checking the installation' };
+const VERB = { apply: 'Applying', update: 'Updating', 'prepare squash': 'Preparing changes to squash for', 'finish update': 'Finishing the update of', 'abort update': 'Aborting the update of', 'restore original': 'Unlinking', commit: 'Committing', 'dependency override': 'Saving a dependency override for', migrate: 'Migrating', add: 'Adding', check: 'Checking for updates', 'reapply all': 'Reapplying', repair: 'Repairing the installation', delete: 'Deleting', cleanup: 'Cleaning up', trust: 'Changing script permission for', 'startup recovery': 'Checking the installation' };
 const linkButton = { border: 'none', background: 'none', cursor: 'pointer', color: 'inherit', textDecoration: 'underline', padding: 0, fontSize: 12 };
 
 async function copyText(text) {
@@ -161,7 +77,7 @@ async function copyText(text) {
 }
 
 /** Progress, success and failure of the current/last operation, with what to do about it. */
-function OpPanel({ op, lastOp, run, workOn, plugins }) {
+function OpPanel({ op, lastOp, run, workOn, workBusy, plugins, openModal }) {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -195,7 +111,8 @@ function OpPanel({ op, lastOp, run, workOn, plugins }) {
   }
   if (!failed) {
     return h('div', { style: { ...c.muted, marginTop: 10 }, 'data-testid': 'lp-op' },
-      `✔ ${label} — done in ${fmtDur(elapsed)} · `, logButtons[0], ' · ', logButtons[1], ' · ', h('button', { style: linkButton, onClick: () => setDismissed(shown.id) }, 'dismiss'), logBox);
+      `✔ ${label} — done in ${fmtDur(elapsed)} · `, logButtons[0], ' · ', logButtons[1], ' · ', h('button', { style: linkButton, onClick: () => setDismissed(shown.id) }, 'dismiss'),
+      shown.result?.notes?.map((note) => h('div', { key: note, style: { marginTop: 4 } }, note)), logBox);
   }
   return h('div', { style: c.banner('error'), 'data-testid': 'lp-op' },
     h('div', { style: c.row }, h('strong', null, `✖ ${shown.title ?? 'Failed'}`), shown.target && h('span', { style: c.muted }, shown.target), h('button', { style: { ...linkButton, marginLeft: 'auto' }, onClick: () => setDismissed(shown.id) }, 'dismiss')),
@@ -204,8 +121,9 @@ function OpPanel({ op, lastOp, run, workOn, plugins }) {
       h('div', null, h('strong', null, 'Is it safe? '), shown.advice.safe),
       h('div', { style: { marginTop: 4 } }, h('strong', null, 'What now? '), shown.advice.next)),
     h('div', { style: { ...c.row, marginTop: 8 } },
-      canRetry && h(Button, { size: 'sm', variant: 'primary', onClick: () => run(shown.request.action, shown.request.body) }, 'Retry'),
-      exists && h(Button, { size: 'sm', variant: 'outline', onClick: () => workOn(shown.target, shown.request?.action === 'finish' ? 'conflict' : 'work') }, 'Work on it'),
+      shown.errorCode === 'UNCOMMITTED_EDITS' && plugin && !plugin.pending && h(Button, { size: 'sm', variant: 'primary', onClick: () => openModal({ kind: 'commit', plugin }), 'data-testid': 'lp-op-commit' }, 'Commit'),
+      canRetry && h(Button, { size: 'sm', variant: shown.errorCode === 'UNCOMMITTED_EDITS' ? 'outline' : 'primary', onClick: () => run(shown.request.action, shown.request.body) }, 'Retry'),
+      exists && h(Button, { size: 'sm', variant: 'outline', disabled: workBusy, onClick: () => workOn(shown.target, shown.request?.action === 'finish' ? 'conflict' : 'work') }, 'Work on it'),
       logButtons[0], logButtons[1],
       pathToCopy && h('button', { style: linkButton, onClick: async () => { setCopied(await copyText(pathToCopy)); setTimeout(() => setCopied(false), 1500); }, title: pathToCopy, 'data-testid': 'lp-copy-path' }, pathLabel),
       h('span', { style: c.muted }, `${fmtDur(elapsed)}${shown.errorCode ? ` · ${shown.errorCode}` : ''}`)),
@@ -237,7 +155,7 @@ function HistoryPanel({ s }) {
 }
 
 /** Disk use per plugin, computed on demand (it walks the folders), plus a safe snapshot cleanup. */
-function DiskPanel({ busy, run, openModal, settings }) {
+function DiskPanel({ busy, run, openModal, settings, mutable }) {
   const [open, setOpen] = useState(false);
   const [keep, setKeep] = useState(null);
   const [saved, setSaved] = useState(null);
@@ -260,7 +178,7 @@ function DiskPanel({ busy, run, openModal, settings }) {
           h('span', null, 'Keep'),
           h('input', { type: 'number', min: 1, max: 20, style: { ...c.input, width: 64 }, disabled: settings.keepFromEnv, value: keep ?? settings.keepSnapshots, onChange: (e) => { setKeep(e.target.value); setSaved(null); }, 'data-testid': 'lp-keep-input' }),
           h('span', null, 'deployments per plugin'),
-          h(Button, { size: 'sm', variant: 'outline', disabled: settings.keepFromEnv || keep == null || Number(keep) === settings.keepSnapshots, onClick: async () => { try { await call('setSettings', { keepSnapshots: Number(keep) }); setSaved('Saved'); } catch (e) { setSaved(e.message); } } }, 'Save'),
+          h(Button, { size: 'sm', variant: 'outline', disabled: !mutable || settings.keepFromEnv || keep == null || Number(keep) === settings.keepSnapshots, onClick: async () => { try { await call('setSettings', { keepSnapshots: Number(keep) }); setSaved('Saved'); } catch (e) { setSaved(e.message); } } }, 'Save'),
           saved && h('span', { style: c.muted }, saved),
           h('div', { style: { ...c.muted, width: '100%' } }, settings.keepFromEnv ? 'Set by the LPM_KEEP_SNAPSHOTS environment variable, which overrides this.' : 'The live deployment and the one you can roll back to are always kept, whatever this says.')),
         h('div', { style: { ...c.row, marginTop: 8 } },
@@ -279,8 +197,8 @@ function CleanupModal({ run, onClose }) {
       h(Button, { variant: 'ghost', onClick: onClose }, 'Cancel'),
       h(Button, { variant: 'primary', disabled: !plan || nothing, onClick: () => { run('cleanup', { execute: true }); onClose(); } }, plan && !nothing ? `Remove ${plan.snapshots.length} (${fmtBytes(plan.bytes)})` : 'Remove')) },
   h('div', { style: { fontSize: 13, lineHeight: 1.6 } },
-    err ? `Could not prepare the preview: ${err}` : !plan ? 'Working out what can be removed…' : nothing ? 'Nothing to clean up: every snapshot is either live, the rollback target, or within the retention limit.'
-      : h('div', null, 'These deployments are older than the retention limit. The live one and the rollback target are never removed, and any of them can be rebuilt from git:',
+    err ? `Could not prepare the preview: ${err}` : !plan ? 'Working out what can be removed…' : nothing ? 'Nothing to clean up: every snapshot is either the running version, the previous one, or within the retention limit. Folders with conflict resolutions are always kept.'
+      : h('div', null, 'These deployments are older than the retention limit. The running and the previous version are never removed, nor are folders with conflict resolutions. Deployments can be rebuilt from git:',
         h('ul', { style: { margin: '8px 0 0 18px', padding: 0 } }, plan.snapshots.map((x) => h('li', { key: `${x.kind ?? 'snapshot'}-${x.name}`, style: c.mono }, `${x.kind === 'worktree' ? '(leftover trial merge) ' : ''}${x.name} — ${fmtBytes(x.bytes)}`))))));
 }
 
@@ -298,7 +216,7 @@ function DeleteModal({ plugin, run, onClose }) {
     h('input', { style: { ...c.input, width: '100%' }, value: typed, placeholder: plugin.name, onChange: (e) => setTyped(e.target.value), 'data-testid': 'lp-delete-input' })));
 }
 
-function PluginCard({ p, run, busy, ctx, close, openModal, homePath, lastOp, issues }) {
+function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath, lastOp, issues, store }) {
   const stats = p.stats ?? {};
   const state = p.applied ? (p.linkLost ? 'Link lost' : 'Applied') : 'Tracked only';
   const tone = p.applied ? (p.linkLost ? 'warning' : 'success') : 'neutral';
@@ -308,17 +226,31 @@ function PluginCard({ p, run, busy, ctx, close, openModal, homePath, lastOp, iss
   const fixedSinceCrash = !p.disabled || (stats.head && stats.head !== p.lastCrash?.localHead) || stats.uncommitted > 0;
   const myIssues = (issues ?? []).filter((i) => i.plugin === p.name && i.severity !== 'info');
   const [agentErr, setAgentErr] = useState(null);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const agentLatch = useRef(false);
+  const busy = serverBusy || agentBusy;
   // the last operation on this plugin stopped because it needs permission to run scripts
   const trustAsk = lastOp && lastOp.status === 'error' && lastOp.needsTrust && lastOp.request && lastOp.target === p.name ? lastOp : null;
 
   async function agent(mode) {
+    if (agentLatch.current) return;
+    agentLatch.current = true;
     setAgentErr(null);
+    setAgentBusy(true);
     try {
-      const draft = await call('agentDraft', { name: p.name, mode });
-      close?.();
-      await openAgentSession(ctx, draft);
+      await openManagedAgent({
+        name: p.name,
+        mode,
+        workBase: mode === 'work' ? p.stats?.head : undefined,
+        host,
+        close,
+        afterPrepare: () => store.refresh(),
+      });
     } catch (err) {
       setAgentErr(err.message);
+    } finally {
+      agentLatch.current = false;
+      setAgentBusy(false);
     }
   }
 
@@ -337,15 +269,18 @@ function PluginCard({ p, run, busy, ctx, close, openModal, homePath, lastOp, iss
         ? h('span', { 'data-testid': 'lp-running' }, `running ${short(p.deployedSha)}${stats.notApplied ? ` · ${stats.notApplied} newer commit(s) not applied` : ''}`)
         : h('span', null, `local ${short(stats.head)}`),
       p.update?.error ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary,#dc2626)' } }, `update check failed: ${p.update.error}`) : null,
+      p.update?.offline ? h('div', { style: c.muted, 'data-testid': `lp-offline-${p.name}` }, 'no network — update check will retry') : null,
       p.lastError ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary,#dc2626)' } }, `last error: ${p.lastError}`) : null),
 
     p.pending && h('div', { style: c.banner('error'), 'data-testid': 'lp-conflict' },
-      h('div', null, h('strong', null, 'Update stopped on conflicts. '), 'Your live plugin is unchanged.'),
+      h('div', null, h('strong', null, 'Update stopped on conflicts. '), p.applied ? 'Your live plugin is unchanged.' : 'Nothing was activated; dsh runs the original.'),
       h('div', { style: { ...c.mono, margin: '6px 0' } }, p.pending.conflicts.map((f) => h('div', { key: f }, `• ${f}`))),
       h('div', { style: c.muted }, `Resolve in ${tilde(p.pending.worktree, homePath)}`),
+      h('div', { style: c.muted }, 'Then mark every listed file: git add <file> to keep it, git rm <file> to delete it. Deleted and binary files need this too.'),
       h('div', { style: { ...c.row, marginTop: 8 } },
         h(Button, { size: 'sm', variant: 'primary', disabled: busy, onClick: () => run('finish', { name: p.name }) }, 'Finish update'),
-        h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => agent('conflict') }, 'Fix with agent'),
+        h(Button, { size: 'sm', variant: 'outline', disabled: busy || !host.capabilities.agentSessions, onClick: () => agent('conflict') },
+          'Fix with agent'),
         h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'confirm', title: `Abort the update of ${p.name}?`, body: 'The merge attempt is thrown away. Your local branch and the live plugin stay as they are.', action: () => run('abort', { name: p.name }) }) }, 'Abort'))),
 
     p.disabled && h('div', { style: c.banner('error'), 'data-testid': 'lp-disabled' },
@@ -354,6 +289,10 @@ function PluginCard({ p, run, busy, ctx, close, openModal, homePath, lastOp, iss
     myIssues.length > 0 && h('div', { style: c.banner(myIssues.some((i) => i.severity === 'error') ? 'error' : 'warn'), 'data-testid': 'lp-issues' },
       h('div', null, myIssues.map((i) => h('div', { key: i.code }, `• ${i.message}`))),
       h('div', { style: { marginTop: 6 } }, h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => run('repair', {}) }, 'Repair installation'))),
+
+    p.workSession && h('div', { style: c.banner('info'), 'data-testid': 'lp-work-session' },
+      h('strong', null, 'A Work on it capture is pending. '),
+      `Session ${p.workSession.sessionId} started at ${short(p.workSession.base)}. Additional Work sessions opened from the same base will share this feature record; after committing, click Apply to save it.`),
 
     trustAsk && h('div', { style: c.banner('error'), 'data-testid': 'lp-trust' },
       h('div', null, h('strong', null, 'Permission needed. '), `${p.name} wants to run scripts on your computer, with your full access:`),
@@ -366,15 +305,22 @@ function PluginCard({ p, run, busy, ctx, close, openModal, homePath, lastOp, iss
     h('div', { style: { ...c.row, marginTop: 10 } },
       allows('apply') && fixedSinceCrash && h(Button, { size: 'sm', variant: st?.primary === 'apply' || !st ? 'primary' : 'outline', disabled: busy || Boolean(p.pending), onClick: () => (p.kind === 'core' && !p.applied ? openModal({ kind: 'confirm', title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run('apply', { name: p.name }) }) : run('apply', { name: p.name })) }, p.applied ? 'Apply latest commit' : 'Apply'),
       p.update?.available && allows('update') && h(Button, { size: 'sm', variant: st?.primary === 'update' ? 'primary' : 'outline', disabled: busy, onClick: () => run('update', { name: p.name }) }, 'Update'),
-      p.applied && allows('restore') && h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => openModal({ kind: 'confirm', title: `Unlink ${p.name} and restore the original?`, body: p.kind === 'core' ? 'dsh goes back to the built-in package that shipped with it. Your local repo stays tracked — click Apply to switch back.' : "dsh reinstalls the original version spec it had before (for example ^1.0.0). Your local repo stays tracked — click Apply to switch back.", action: () => run('restore', { name: p.name }) }) }, 'Unlink (restore original)'),
+      p.applied && allows('restore') && h(Button, { size: 'sm', variant: 'outline', disabled: busy, onClick: () => openModal({ kind: 'confirm', title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === 'core' ? 'dsh goes back to the built-in package that shipped with it.' : 'dsh reinstalls the original version spec it had before (for example ^1.0.0).'} Your local repo stays tracked${p.pending ? ', and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back.' : ' — click Apply to switch back.'}`, action: () => run('restore', { name: p.name }) }) }, 'Unlink (restore original)'),
       allows('delete') && !p.applied && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'delete', plugin: p }), 'data-testid': `lp-delete-${p.name}` }, 'Delete…'),
       allows('commit') && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'commit', plugin: p }) }, 'Commit'),
-      allows('rollback') && !p.disabled && h(Button, { size: 'sm', variant: st?.primary === 'rollback' ? 'outline' : 'ghost', disabled: busy, onClick: () => openModal({ kind: 'rollback', plugin: p }) }, 'Deploy older commit…'),
+      allows('rollback') && !p.disabled && h(Button, { size: 'sm', variant: st?.primary === 'rollback' ? 'outline' : 'ghost', disabled: busy, onClick: () => openModal({ kind: 'rollback', plugin: p }) }, 'Deploy exact commit…'),
+      allows('work') && !p.pending && !p.disabled && h(Button, {
+        size: 'sm',
+        variant: 'ghost',
+        disabled: busy || !host.capabilities.agentSessions,
+        onClick: () => openModal({ kind: 'features', plugin: p }),
+      }, 'Deploy features…'),
       allows('setDep') && !p.disabled && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => openModal({ kind: 'deps', plugin: p }) }, 'Dependency overrides'),
       p.trustScripts && h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: () => run('trust', { name: p.name, trust: false }) }, 'Revoke script permission'),
-      h(Button, { size: 'sm', variant: p.disabled ? 'primary' : 'ghost', onClick: () => agent(p.disabled ? 'crash' : 'work') }, 'Work on it'),
+      h(Button, { size: 'sm', variant: p.disabled ? 'primary' : 'ghost', disabled: busy || !host.capabilities.agentSessions, onClick: () => agent(p.disabled ? 'crash' : 'work') }, 'Work on it'),
       allows('work') && !p.pending && !p.disabled && (stats.changedVsOriginal ?? 0) > 0 && h(Button, {
         size: 'sm', variant: 'ghost', 'data-testid': `lp-squash-${p.name}`,
+        disabled: busy || !host.capabilities.agentSessions,
         title: 'Open an agent (Creator mode) that squashes all your changes into one commit on top of the original release, so the next update merges cleanly. Your old history is kept on a backup branch.',
         onClick: () => agent('squash'),
       }, 'Squash my changes')),
@@ -436,7 +382,7 @@ function RollbackModal({ plugin, onClose, run }) {
   const [commits, setCommits] = useState(null);
   const [picked, setPicked] = useState(null);
   useEffect(() => { call('commits', { name: plugin.name }).then((r) => setCommits(r.commits), (e) => setCommits({ error: e.message })); }, [plugin.name]);
-  return h(Modal, { open: true, onClose, title: `Deploy a commit of ${plugin.name}`, closeLabel: 'Close',
+  return h(Modal, { open: true, onClose, title: `Deploy an exact commit of ${plugin.name}`, closeLabel: 'Close',
     footer: h(Button, { variant: 'primary', disabled: !picked, onClick: () => { run('apply', { name: plugin.name, ref: picked }); onClose(); } }, 'Deploy this commit') },
   h('div', { style: c.muted }, 'dsh runs exactly the commit you pick (restart to load it).'),
   h('div', { style: c.list }, !commits ? h('div', { style: { ...c.muted, padding: 10 } }, 'Loading…')
@@ -444,6 +390,92 @@ function RollbackModal({ plugin, onClose, run }) {
       : commits.map((x) => h('div', { key: x.sha, style: c.listItem(picked === x.sha), onClick: () => setPicked(x.sha) },
         h('span', null, h('span', { style: c.mono }, short(x.sha)), ' ', x.subject, x.sha === plugin.deployedSha ? ' (running)' : ''),
         h('span', { style: c.muted }, new Date(x.date).toLocaleString())))));
+}
+
+function FeaturesModal({ plugin, host, close, onClose }) {
+  const [features, setFeatures] = useState(null);
+  const [error, setError] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const busyLatch = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    call('features', { name: plugin.name }).then(
+      ({ features: value }) => { if (active) setFeatures(value); },
+      (err) => { if (active) setError(err.message); },
+    );
+    return () => { active = false; };
+  }, [plugin.name]);
+
+  const toggle = (id) => setSelected((current) => current.includes(id)
+    ? current.filter((value) => value !== id)
+    : [...current, id]);
+
+  async function openSelected() {
+    if (busyLatch.current || !selected.length) return;
+    busyLatch.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await openFeatureAgent({
+        name: plugin.name,
+        featureIds: selected,
+        host,
+        close,
+      });
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      busyLatch.current = false;
+      setBusy(false);
+    }
+  }
+
+  const canSelect = Array.isArray(features) && features.length > 0 && !error;
+  return h(Modal, {
+    open: true,
+    onClose: busy ? () => {} : onClose,
+    title: `Deploy features of ${plugin.name}`,
+    closeLabel: 'Close feature deployment',
+    footer: h('div', { style: c.row },
+      h(Button, { size: 'sm', variant: 'ghost', disabled: busy, onClick: onClose }, 'Cancel'),
+      h(Button, {
+        size: 'sm',
+        variant: 'primary',
+        disabled: busy || !selected.length || !canSelect,
+        onClick: openSelected,
+        'aria-label': 'Open selected features in Creator mode',
+      }, busy ? 'Opening agent…' : 'Open in Creator mode')),
+  },
+  h('div', { style: c.muted }, 'Choose captured feature work to reconstruct in a new Creator-mode agent (cordis).'),
+  h('div', { style: { ...c.banner('info'), marginTop: 10 }, role: 'note', 'data-testid': 'lp-feature-no-deploy' },
+    h('strong', null, 'This does not deploy anything. '),
+    'The agent prepares and commits a reconstruction; inspect it, then use Apply yourself.'),
+  error && h('div', { style: { ...c.banner('error'), marginTop: 10 }, role: 'alert' }, `Could not continue with feature deployment: ${error}`),
+  !error && features === null && h('div', { style: { ...c.muted, padding: 10 }, role: 'status', 'aria-live': 'polite' }, 'Loading feature metadata…'),
+  !error && Array.isArray(features) && features.length === 0 && h('div', { style: { ...c.muted, padding: 10 }, role: 'status' }, 'No captured features yet. Use Work on it, then apply that session’s commit to capture its feature.'),
+  canSelect && h('div', { style: c.list, marginTop: 10 },
+    features.map((feature) => {
+      const id = `lp-feature-${feature.id}`;
+      const label = `Select feature ${feature.name ?? feature.id.slice(0, 12)} from ${feature.createdAt}`;
+      return h('label', { key: feature.id, htmlFor: id, style: { ...c.listItem(selected.includes(feature.id)), cursor: busy ? 'default' : 'pointer', alignItems: 'flex-start' } },
+        h('input', {
+          id,
+          type: 'checkbox',
+          checked: selected.includes(feature.id),
+          disabled: busy,
+          onChange: () => toggle(feature.id),
+          'aria-label': label,
+        }),
+        h('span', { style: { minWidth: 0 } },
+          h('div', { style: { fontWeight: 600 } }, feature.name ?? short(feature.commit)),
+          h('div', { style: c.muted, marginTop: 2 }, feature.description ?? 'Saved Work on it session'),
+          feature.behaviorChanges?.length > 0 && h('div', { style: { ...c.muted, marginTop: 2 } }, feature.behaviorChanges[0]),
+          h('div', { style: { ...c.muted, marginTop: 4 } },
+            h('span', { style: c.mono }, short(feature.commit)),
+            ` · ${feature.touchedFiles?.length ?? 0} file(s) · ${feature.sessionIds?.length ?? 1} session(s) · ${new Date(feature.createdAt).toLocaleString()}`)));
+    })));
 }
 
 function DepsModal({ plugin, onClose, run }) {
@@ -475,22 +507,30 @@ function ConfirmModal({ title, body, action, onClose }) {
   h('div', { style: { fontSize: 13, lineHeight: 1.6 } }, body));
 }
 
-function LocalPluginsSection({ store, ctx, close }) {
+function LocalPluginsSection({ store, host, close }) {
   const { snapshot: s, error } = useStore(store);
   const [notice, setNotice] = useState(null);
   const [modal, setModal] = useState(null);
   const [restarting, setRestarting] = useState(false);
-  const run = useAction(store, setNotice);
-  const busy = Boolean(s?.op);
+  const [workBusy, setWorkBusy] = useState(false);
+  const workLatch = useRef(false);
+  const compatibility = negotiateCompatibility(s?.contract, EXPECTED_API, host.capabilities);
+  const run = useAction(store, setNotice, compatibility.mutable);
+  const busy = Boolean(s?.op) || !compatibility.mutable;
 
   /** Open a dsh agent session in the plugin's repo (or its update worktree) with a prefilled, unsent prompt. */
   async function workOn(name, mode = 'work') {
+    if (workLatch.current) return;
+    workLatch.current = true;
+    setWorkBusy(true);
     try {
-      const draft = await call('agentDraft', { name, mode });
-      close?.();
-      await openAgentSession(ctx, draft);
+      const plugin = s.plugins.find((item) => item.name === name);
+      await openManagedAgent({ name, mode, host, close, workBase: mode === 'work' ? plugin?.stats?.head : undefined });
     } catch (err) {
       setNotice({ tone: 'error', text: `Could not open an agent session: ${err.message}` });
+    } finally {
+      workLatch.current = false;
+      setWorkBusy(false);
     }
   }
 
@@ -528,15 +568,18 @@ function LocalPluginsSection({ store, ctx, close }) {
     : modal.kind === 'add' ? h(AddModal, { onClose: () => setModal(null), run })
       : modal.kind === 'commit' ? h(CommitModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
         : modal.kind === 'rollback' ? h(RollbackModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
-          : modal.kind === 'deps' ? h(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
-            : modal.kind === 'delete' ? h(DeleteModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
-              : modal.kind === 'cleanup' ? h(CleanupModal, { onClose: () => setModal(null), run })
-            : h(ConfirmModal, { ...modal, onClose: () => setModal(null) });
+          : modal.kind === 'features' ? h(FeaturesModal, { plugin: modal.plugin, host, close, onClose: () => setModal(null) })
+            : modal.kind === 'deps' ? h(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
+              : modal.kind === 'delete' ? h(DeleteModal, { plugin: modal.plugin, onClose: () => setModal(null), run })
+                : modal.kind === 'cleanup' ? h(CleanupModal, { onClose: () => setModal(null), run })
+              : h(ConfirmModal, { ...modal, onClose: () => setModal(null) });
 
   return h('div', { 'data-testid': 'lp-section', style: { maxWidth: 720 } },
     s.apiVersion !== EXPECTED_API && h('div', { style: c.banner('error'), 'data-testid': 'lp-version' },
       h('strong', null, 'This page is out of date. '), `It speaks API ${EXPECTED_API} but the server speaks ${s.apiVersion ?? 'an older version'}. Reload the page.`,
       h('div', { style: { marginTop: 8 } }, h(Button, { size: 'sm', variant: 'primary', onClick: () => location.reload() }, 'Reload'))),
+    compatibility.mode !== 'full' && s.apiVersion === EXPECTED_API && h('div', { style: c.banner('warn'), 'data-testid': 'lp-compatibility' },
+      compatibility.notices.map((text) => h('div', { key: text }, text))),
     h('div', { style: { ...c.row, justifyContent: 'space-between' } },
       h('div', null,
         h('div', { style: { fontSize: 16, fontWeight: 500 } }, 'Local Plugins'),
@@ -548,7 +591,7 @@ function LocalPluginsSection({ store, ctx, close }) {
 
     s.upgrade && h('div', { style: c.banner('warn'), 'data-testid': 'lp-upgrade' },
       h('strong', null, s.upgrade.from && s.upgrade.to && s.upgrade.from !== s.upgrade.to ? `dsh upgraded ${s.upgrade.from} → ${s.upgrade.to}. ` : 'dsh was reinstalled. '),
-      `${s.upgrade.lost} applied plugin link(s) were reset to the original. Reapply all checks every origin for updates first, then re-links.`,
+      `${s.upgrade.lost} applied plugin link(s) were reset to the original. Reapply all switches each one back to the version that was running; it does not look for updates. A built-in plugin stays stock if the dsh version changed.`,
       h('div', { style: { marginTop: 8 } }, h(Button, { size: 'sm', variant: 'primary', disabled: busy, onClick: () => run('reapplyAll', {}) }, 'Reapply all'))),
 
     s.restartNeeded && h('div', { style: c.banner('info'), 'data-testid': 'lp-restart' },
@@ -566,11 +609,11 @@ function LocalPluginsSection({ store, ctx, close }) {
       h('div', null, h('strong', null, n.title)),
       h('div', { style: { marginTop: 4, fontSize: 12, lineHeight: 1.5 } }, n.message),
       h('div', { style: { ...c.row, marginTop: 6 } },
-        h(Button, { size: 'sm', variant: 'outline', onClick: async () => { await call('dismissNotice', { id: n.id }).catch(() => {}); store.refresh(); } }, 'Dismiss')))),
+        h(Button, { size: 'sm', variant: 'outline', disabled: !compatibility.mutable, onClick: async () => { await call('dismissNotice', { id: n.id }).catch(() => {}); store.refresh(); } }, 'Dismiss')))),
 
-    h(OpPanel, { op: s.op, lastOp: s.lastOp, run, workOn, plugins: s.plugins }),
+    h(OpPanel, { op: s.op, lastOp: s.lastOp, run, workOn, workBusy, plugins: s.plugins, openModal: setModal }),
     h(HistoryPanel, { s }),
-    h(DiskPanel, { busy, run, openModal: setModal, settings: s.effectiveSettings }),
+    h(DiskPanel, { busy, run, openModal: setModal, settings: s.effectiveSettings, mutable: compatibility.mutable }),
 
     Object.keys(s.quarantine ?? {}).length > 0 && h('div', { style: c.banner('warn'), 'data-testid': 'lp-quarantine' },
       h('strong', null, 'Some registry entries were set aside (kept, not used): '),
@@ -579,94 +622,80 @@ function LocalPluginsSection({ store, ctx, close }) {
 
     s.plugins.length === 0
       ? h('div', { style: { ...c.card, ...c.muted } }, 'No local plugins yet. Use "+ Add" to migrate an installed plugin or set one up from its origin.')
-      : s.plugins.map((p) => h(PluginCard, { key: p.name, p, run, busy, ctx, close, openModal: setModal, homePath, lastOp: s.lastOp, issues: s.issues })),
+      : s.plugins.map((p) => h(PluginCard, { key: p.name, p, run, busy, host, close, openModal: setModal, homePath, lastOp: s.lastOp, issues: s.issues, store })),
     modalEl);
 }
 
-function NoticePopup({ store, ctx, notice, onDone }) {
+function NoticePopup({ store, host, notice, onDone, mutable }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
   async function dismiss() {
     setBusy(true);
-    await call('dismissNotice', { id: notice.id }).catch(() => {});
+    if (mutable) await call('dismissNotice', { id: notice.id }).catch(() => {});
     store.refresh();
     onDone();
   }
   async function work() {
     setBusy(true);
+    setError(null);
     try {
-      const draft = await call('agentDraft', { name: notice.plugin, mode: 'crash' });
+      // the notice is dismissed only once the session holds the prompt: until then this can say why it does not
+      await openManagedAgent({ name: notice.plugin, mode: 'crash', host });
       await dismiss();
-      await openAgentSession(ctx, draft);
-    } catch { setBusy(false); }
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   }
   return h(Modal, { open: true, onClose: dismiss, title: notice.title, closeLabel: 'Close',
     footer: h('div', { style: c.row },
       h(Button, { variant: 'ghost', disabled: busy, onClick: dismiss }, 'OK'),
-      notice.plugin && ['crash-revert', 'crash-recovery'].includes(notice.kind) && h(Button, { variant: 'primary', disabled: busy, onClick: work }, 'Work on it')) },
-  h('div', { style: { fontSize: 13, lineHeight: 1.6 }, 'data-testid': 'lp-popup' }, notice.message));
+      notice.plugin && ['crash-revert', 'crash-recovery'].includes(notice.kind) && h(Button, { variant: 'primary', disabled: busy || !host.capabilities.agentSessions, onClick: work }, 'Work on it')) },
+  h('div', { style: { fontSize: 13, lineHeight: 1.6 }, 'data-testid': 'lp-popup' }, notice.message),
+  error && h('div', { style: { ...c.banner('error'), marginTop: 10 }, role: 'alert' }, `Could not open an agent session: ${error}`));
 }
 
-function SidebarBadge({ store, wide, ctx }) {
+// Mounted in dsh's frame-wide `shell.overlay` slot: the crash popup, and a toast when a plugin has a
+// new version. Each version is announced once per page load.
+function Notifications({ store, host }) {
   const { snapshot } = useStore(store);
   const [seen, setSeen] = useState(() => new Set());
+  const markSeen = (...ids) => setSeen((x) => new Set([...x, ...ids]));
   const popup = (snapshot?.notices ?? []).find((n) => CRASH_KINDS.includes(n.kind) && !seen.has(n.id));
-  const popupEl = popup ? h(NoticePopup, { key: popup.id, store, ctx, notice: popup, onDone: () => setSeen((x) => new Set(x).add(popup.id)) }) : null;
-  const n = attentionCount(snapshot);
-  if (!n) return popupEl;
-  // Settings exposes no "open section" API to plugins, and the `settings.open`
-  // shortcut is ignored when invoked from a plugin, so drive the shell's own
-  // controls: the sidebar Settings trigger, then our nav entry.
-  // When the account package is installed it replaces the plain Settings button with an
-  // account menu (`settings.launcher`) whose first item opens Settings, so handle both.
-  const open = () => {
-    const findCell = () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === SECTION_LABEL);
-    const pickSection = (tries = 0) => {
-      const cell = findCell();
-      if (cell) cell.click(); else if (tries < 60) setTimeout(() => pickSection(tries + 1), 50);
-    };
-    if (findCell()) return pickSection();
-    const trigger = document.querySelector('button[aria-label="Settings"][aria-haspopup="dialog"]');
-    if (trigger) {
-      if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
-      return setTimeout(pickSection, 50);
-    }
-    const menu = [...document.querySelectorAll('button[aria-haspopup="menu"]')].find((b) => /account|账号/i.test(b.getAttribute('aria-label') ?? ''));
-    if (!menu) return;
-    if (menu.getAttribute('aria-expanded') !== 'true') menu.click();
-    const pickItem = (tries = 0) => {
-      const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => /^(settings|设置)$/i.test(el.textContent?.trim() ?? ''));
-      if (item) { item.click(); pickSection(); } else if (tries < 40) setTimeout(() => pickItem(tries + 1), 50);
-    };
-    pickItem();
-  };
-  return h('button', {
-    'data-testid': 'lp-badge',
-    title: `${n} local plugin item(s) need attention`,
-    onClick: open,
-    style: { display: 'flex', alignItems: 'center', gap: 6, width: wide ? '100%' : 36, height: 32, border: 'none', background: 'none', cursor: 'pointer', padding: wide ? '0 8px' : 0, justifyContent: wide ? 'flex-start' : 'center', color: 'var(--dsw-alias-label-primary,inherit)', fontSize: 13, borderRadius: 8 },
-  }, h(Tag, { tone: 'warning' }, String(n)), wide ? 'Local plugins' : null, popupEl);
+  if (popup) {
+    const mutable = negotiateCompatibility(snapshot?.contract, EXPECTED_API, host.capabilities).mutable;
+    return h(NoticePopup, { key: popup.id, store, host, notice: popup, mutable, onDone: () => markSeen(popup.id) });
+  }
+  const updates = (snapshot?.plugins ?? [])
+    .filter((p) => p.update?.available)
+    .map((p) => ({ name: p.name, id: `${p.name}@${p.update.target}` }))
+    .filter((u) => !seen.has(u.id));
+  if (!updates.length) return null;
+  const what = updates.length === 1 ? `Update available for ${updates[0].name}` : `Updates available for ${updates.map((u) => u.name).join(', ')}`;
+  return h(Toast, { key: updates.map((u) => u.id).join(), text: `${what}. See Settings → Local Plugins.`, holdMs: 8000, onDone: () => markSeen(...updates.map((u) => u.id)) });
 }
 
 export function apply(ctx) {
   const store = createStateStore();
+  const host = createHostAdapter({ ctx, document: typeof document === 'undefined' ? undefined : document });
   ctx.slots.inject('settings.section', () => ctx.slots.register(
     {
       name: 'settings.section',
       id: SECTION_ID,
       order: 45,
       label: () => SECTION_LABEL,
-      inject: () => ({ store, ctx }),
+      inject: () => ({ store, host, ctx }),
     },
     LocalPluginsSection,
   ));
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register(
     {
-      name: 'sidebar.footer.action',
-      id: 'local-plugins-badge',
+      name: 'shell.overlay',
+      id: 'local-plugins-notifications',
       order: 60,
-      inject: () => ({ store, ctx }),
+      inject: () => ({ store, host }),
     },
-    SidebarBadge,
+    Notifications,
   ));
 }
 

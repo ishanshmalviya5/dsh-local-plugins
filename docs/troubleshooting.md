@@ -3,36 +3,39 @@
 Every failure in the UI shows **what happened**, **whether the current setup is safe**, and **what to do next**. These are the longer answers.
 
 ## A plugin won't apply
-1. Open **Recent operations**, click the failed one, read the log (or *View logs* on the red panel).
+1. Open **Recent operations**, click the failed one, read the log (or *View logs* on the red panel). The card shows what dsh will load: **Applied** after a failed Apply means it failed only after switching to the new commit; **Unlink** takes you back.
 2. *Permission needed* → the plugin wants to run a build or install script. Read what it lists; **Allow this time**, or **Always allow for this plugin**.
 3. *load check failed* → a file does not parse or `package.json` points at a missing file. **Work on it**, fix, commit, Apply. The previous deployment stayed live.
 4. *build exited 1* / *timed out* → fix the build (or retry if it was a network blip). Nothing half-built was switched on.
 5. *dependency … is missing* → a dependency could not be installed (bad range, unreachable path). Check `dependencies`, or remove the override that points at it.
 
 ## A plugin's link disappeared ("Link lost" / "Reapply required")
-dsh was upgraded or reinstalled and reset its links. Click **Reapply all** in the banner (safe to repeat). If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
+dsh was upgraded or reinstalled and reset its links. Click **Reapply all** in the banner (safe to repeat): it switches each plugin back to the version that was running, without looking for updates. If the dsh version changed, built-in plugins are left stock; **Apply** one yourself once you want your version on the new dsh, or **Unlink** it. If Reapply all fails, the message gives the reason per plugin; fix it and run it again. If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
 
 ## An update stopped on a conflict
-The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`). Edit the files and remove the conflict markers (or use **Fix with agent**), then **Finish update**. **Abort** throws the trial merge away; your local branch is untouched either way. Nothing is deployed until you Apply.
+The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`). Resolve each listed file there, then mark it: `git add <file>` to keep it, `git rm <file>` to delete it (or use **Fix with agent**). Editing a file or removing its conflict markers is not enough, and deleted or binary files have no markers. Then **Finish update**. It runs the same checks as a clean update: a release that renames the package or needs a newer manifest is refused, and then **Abort** is the way out. **Abort** throws the trial merge away; your local branch is untouched either way. Nothing is deployed until you Apply. **Unlink** (or `undo.mjs`) still works while the update is stopped: dsh gets the original back and the worktree with your resolutions stays.
 
 ## An update check fails
 `cannot reach the origin` / `cannot reach npm` → connection or access; nothing was changed. `the pinned tag … no longer exists` → the origin deleted it; your pinned copy is unchanged. `renamed upstream` → the origin published the package under a new name; add that package separately. `unsupported manifest` → update dsh-local-plugins.
 
 ## A broken deployment
-**Deploy older commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
+**Deploy exact commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
 
 ```bash
-node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all
 ```
 
 ## "The plugin registry cannot be read" / corrupt registry
-Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (everything comes back *not applied*; Apply re-links). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
+Click **Repair installation**: the broken file is kept as `registry.json.corrupt-<time>` and the list is rebuilt from your repos (a plugin dsh is running comes back *applied*; the rest come back *not applied* and Apply re-links them). A registry written by a **newer** version is refused untouched: update dsh-local-plugins, do not edit it.
 
 ## Entries "set aside" (quarantine)
 An entry that failed validation (bad kind/source, or paths outside the places this plugin manages) is kept but never used. The banner says why. Fix the file by hand or delete the entry; repos are untouched either way.
 
 ## Permission errors
 The plugin needs write access to `~/.dsh/local-plugins` (it makes it private, `0700`) and, for **built-in dsh packages**, to the dsh install folder (usually the global npm `node_modules`). If dsh was installed with `sudo`, either fix the ownership of that folder or only track third-party plugins. The error always says which path and that the current deployment is unchanged.
+
+## Delete or Unlink refused
+**Delete** refused with the card turning **Applied**: dsh was still using your version, although the record said otherwise. **Unlink** it, then delete. **Unlink** of a built-in plugin failing changes nothing: reconnect and retry. If it says there is no backup and no recorded version, reinstall dsh to get the original back.
 
 ## "I deleted a plugin by mistake"
 Delete moves the repo to `~/.dsh/local-plugins/.trash/<name>-<time>/`. Move it back to `~/.dsh/local-plugins/<name>` and click **Repair installation**: it is tracked again (not applied).
@@ -41,7 +44,7 @@ Delete moves the repo to `~/.dsh/local-plugins/.trash/<name>-<time>/`. Move it b
 Not supported: it needs symlinks and POSIX permissions. The plugin refuses to start there with a message. Use macOS, Linux or WSL.
 
 ## Disk space
-**Disk usage** shows repos, snapshots, worktrees, backups and the trash. **Clean up old snapshots…** previews and removes only snapshots beyond the retention limit (`settings.keepSnapshots` in the registry, default 3, or `LPM_KEEP_SNAPSHOTS`); the live one and the rollback target are never removed.
+**Disk usage** shows repos, snapshots, worktrees, backups and the trash. **Clean up old snapshots…** previews and removes only snapshots beyond the retention limit (`settings.keepSnapshots` in the registry, default 3, or `LPM_KEEP_SNAPSHOTS`); the running and the previous version are never removed, at any setting. A trial-merge folder that may hold conflict resolutions (for example after the registry was rebuilt) is kept too; delete it by hand once you no longer need it.
 
 ## Still stuck
 `~/.dsh/local-plugins/logs/operations.jsonl` has one redacted line per operation (id, plugin, status, duration, error code). Include it and the failing operation's log from *Recent operations* (both are redacted). If you also share `registry.json`, first check that no git URL in it has credentials embedded: the file keeps the address exactly as you entered it, because it is needed to fetch.

@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, basename } from 'node:path';
 import { makeWorld, makeTarball, makeGitOrigin, g } from './helpers.js';
 import { loadRegistry, saveRegistry } from '../lib/registry.js';
@@ -16,6 +17,20 @@ const CORE = '@deepseek-ai/dsh-fake-core';
 const corePath = () => join(w.nm, '@deepseek-ai', 'dsh-fake-core');
 const reg = () => loadRegistry(w.env.registryFile);
 const live = (name) => realpathSync(w.env.stableLink(name));
+
+test('createManager exposes the public manager facade', () => {
+  const manager = createManager(w.env);
+  const methods = [
+    'boot', 'startup', 'healthy', 'cleanExit', 'repair', 'deletePlugin',
+    'diskUsage', 'cleanup', 'setSettings', 'dismissNotice', 'state', 'installed',
+    'commits', 'agentDraft', 'recordWorkSession', 'features', 'featureDraft',
+    'migrate', 'addNew', 'checkUpdates', 'prepareSquash', 'prepareFeatures', 'reapplyAll',
+    'update', 'finish', 'setTrust', 'abort', 'apply', 'restore', 'commit',
+    'applyDep', 'setDep',
+  ];
+  assert.deepEqual(Object.keys(manager).sort(), [...methods].sort());
+  for (const method of methods) assert.equal(typeof manager[method], 'function', method);
+});
 
 test('registry round-trips and writes atomically', () => {
   const file = join(w.base, 'r', 'registry.json');
@@ -74,7 +89,8 @@ test('commit-only rule: uncommitted edits never reach the live snapshot; Apply d
 
   for (const n of [3, 4, 5]) {
     writeFileSync(join(dir, 'lib/index.js'), `export const v = ${n};\n`);
-    await w.mgr.apply({ name: CORE }, w.log); // auto-commits, then deploys
+    await w.mgr.commit({ name: CORE, message: `v${n}` }, w.log);
+    await w.mgr.apply({ name: CORE }, w.log);
   }
   const snaps = readdirSync(w.env.deployedDir).filter((e) => e.startsWith('@deepseek-ai__dsh-fake-core@'));
   assert.equal(snaps.length, 3);
@@ -100,6 +116,34 @@ test('profile plugin: migrate from npm, apply links the profile to the stable li
   assert.equal(after.dependencies['lpm-npm'], '^1.0.0', 'the spec the profile had, not @latest');
   assert.equal(reg().plugins['lpm-npm'].applied, false);
   assert.ok(existsSync(w.env.stableLink('lpm-npm')), 'snapshots kept for a fast re-apply');
+});
+
+// dsh 0.2 only supplies peers to link targets it saw at boot, so a snapshot made live
+// by a later link switch must find them itself.
+test('every snapshot made live resolves its @deepseek-ai peers to the copy in the dsh install', async () => {
+  const PEER = '@deepseek-ai/dsh-base';
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const repo = w.env.repoDir('lpm-npm');
+  const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  const peerDependencies = { [PEER]: '*', '@deepseek-ai/not-installed': '*', 'dep-x': '*' };
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ ...pkg, peerDependencies }));
+  g(repo, 'commit', '-qam', 'declare peers');
+  // as a plugin's own import would be resolved from the live snapshot
+  const resolved = (name) => realpathSync(createRequire(join(live('lpm-npm'), 'index.js')).resolve(`${name}/package.json`));
+  const runtimeCopy = realpathSync(join(w.nm, PEER, 'package.json'));
+
+  const first = (await w.mgr.apply({ name: 'lpm-npm' }, w.log)).deployedSha;
+  assert.equal(resolved(PEER), runtimeCopy);
+  assert.throws(() => resolved('@deepseek-ai/not-installed'), /Cannot find/);
+  assert.throws(() => resolved('dep-x'), /Cannot find/, 'only the runtime\'s own scope is linked');
+
+  // a snapshot built before these links existed gets them when it is made live again
+  rmSync(join(live('lpm-npm'), 'node_modules'), { recursive: true, force: true });
+  writeFileSync(join(repo, 'index.js'), 'export const line = "two";\n');
+  g(repo, 'commit', '-qam', 'two');
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm', sha: first }, w.log);
+  assert.equal(resolved(PEER), runtimeCopy);
 });
 
 test('npm update, clean: merged into local, nothing deployed until Apply', async () => {
@@ -134,6 +178,7 @@ test('npm update with conflict: pending worktree, live untouched, finish require
 
   await assert.rejects(w.mgr.finish({ name: 'lpm-npm' }, w.log), /conflict markers remain/);
   writeFileSync(join(p.pending.worktree, 'index.js'), 'export const line = "mine+theirs";\n');
+  g(p.pending.worktree, 'add', 'index.js');
   const fin = await w.mgr.finish({ name: 'lpm-npm' }, w.log);
   assert.equal(fin.status, 'merged');
   assert.match(readFileSync(join(dir, 'index.js'), 'utf8'), /mine\+theirs/);
@@ -152,6 +197,30 @@ test('npm update with conflict: pending worktree, live untouched, finish require
   assert.equal(reg().plugins['lpm-npm'].update.available, true);
 });
 
+test('a plugin with a conflicted update can be unlinked; the half-done resolution stays and can still be finished', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const dir = w.env.repoDir('lpm-npm');
+  writeFileSync(join(dir, 'index.js'), 'export const line = "mine";\n');
+  await w.mgr.commit({ name: 'lpm-npm', message: 'mine' }, w.log);
+  await w.mgr.apply({ name: 'lpm-npm' }, w.log);
+  makeTarball(w.fixtures, 'lpm-npm', '1.2.0', { 'index.js': 'export const line = "theirs";\n' });
+  assert.equal((await w.mgr.update({ name: 'lpm-npm' }, w.log)).status, 'conflict');
+  const { worktree } = reg().plugins['lpm-npm'].pending;
+  writeFileSync(join(worktree, 'index.js'), 'export const line = "mine+theirs";\n'); // resolved, not yet finished
+  g(worktree, 'add', 'index.js');
+
+  await w.mgr.restore({ name: 'lpm-npm' }, w.log);
+
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], '^1.0.0', 'dsh loads the original');
+  assert.equal(readFileSync(join(worktree, 'index.js'), 'utf8'), 'export const line = "mine+theirs";\n');
+  const card = (await w.mgr.state(null)).plugins[0];
+  assert.equal(card.status.id, 'CONFLICT');
+  assert.equal(card.applied, false);
+
+  assert.equal((await w.mgr.finish({ name: 'lpm-npm' }, w.log)).status, 'merged');
+  assert.match(readFileSync(join(dir, 'index.js'), 'utf8'), /mine\+theirs/);
+});
+
 test('git origin: add new, build on apply; a failing build leaves the live link alone', async () => {
   const origin = makeGitOrigin(w.base, 'lpm-git');
   await w.mgr.addNew({ input: origin.url }, w.log);
@@ -163,6 +232,7 @@ test('git origin: add new, build on apply; a failing build leaves the live link 
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   pkg.scripts.build = 'node -e "process.exit(3)"';
   writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+  await w.mgr.commit({ name: 'lpm-git' }, w.log);
   await assert.rejects(w.mgr.apply({ name: 'lpm-git', allowScripts: true }, w.log), /exited 3/);
   assert.equal(live('lpm-git'), good);
   assert.match(reg().plugins['lpm-git'].lastError, /exited 3/);
@@ -181,6 +251,51 @@ test('git origin update: new upstream commit merges cleanly', async () => {
   assert.ok(existsSync(join(w.env.repoDir('lpm-git'), 'feature.js')));
 });
 
+test('prepareSquash resolves the newest git release without moving local or touching its worktree', async () => {
+  const origin = makeGitOrigin(w.base, 'lpm-git');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  const dir = w.env.repoDir('lpm-git');
+  writeFileSync(join(dir, 'custom.js'), 'export const custom = true;\n');
+  await w.mgr.commit({ name: 'lpm-git', message: 'custom' }, w.log);
+  writeFileSync(join(dir, 'uncommitted.txt'), 'keep this work\n');
+  const localBefore = g(dir, 'rev-parse', 'local');
+  const statusBefore = g(dir, 'status', '--porcelain');
+
+  const pkg = JSON.parse(readFileSync(join(origin.work, 'package.json'), 'utf8'));
+  pkg.version = '1.1.0';
+  writeFileSync(join(origin.work, 'package.json'), JSON.stringify(pkg));
+  writeFileSync(join(origin.work, 'latest-upstream.txt'), 'git release\n');
+  g(origin.work, 'add', '-A');
+  g(origin.work, 'commit', '-q', '-m', 'release 1.1.0');
+  g(origin.work, 'tag', 'v1.1.0');
+  g(origin.work, 'push', '-q', 'origin', 'main', 'v1.1.0');
+
+  await w.mgr.prepareSquash({ name: 'lpm-git' }, w.log);
+
+  assert.equal(g(dir, 'rev-parse', 'local'), localBefore);
+  assert.equal(g(dir, 'status', '--porcelain'), statusBefore);
+  assert.equal(g(dir, 'rev-parse', 'upstream'), g(origin.work, 'rev-parse', 'v1.1.0'));
+  assert.equal(reg().plugins['lpm-git'].upstreamVersion, 'v1.1.0');
+  assert.equal(reg().plugins['lpm-git'].update.available, false);
+  assert.equal(g(dir, 'show', 'upstream:latest-upstream.txt'), 'git release');
+  assert.throws(() => g(dir, 'show', 'local:latest-upstream.txt'));
+});
+
+test('prepareFeatures preserves the pending upstream update after refreshing the replay base', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  makeTarball(w.fixtures, 'lpm-npm', '1.1.0', {
+    'index.js': 'export const line = "one";\n',
+    'latest.txt': 'latest\n',
+  });
+  const local = g(w.env.repoDir('lpm-npm'), 'rev-parse', 'local');
+  const result = await w.mgr.prepareFeatures({ name: 'lpm-npm' }, w.log);
+
+  assert.equal(result.updateAvailable, true);
+  assert.equal(reg().plugins['lpm-npm'].update.available, true);
+  assert.equal(reg().plugins['lpm-npm'].upstreamVersion, '1.1.0');
+  assert.equal(g(w.env.repoDir('lpm-npm'), 'rev-parse', 'local'), local);
+});
+
 test('dependency override is a commit on local and needs Apply', async () => {
   await w.mgr.migrate({ name: CORE }, w.log);
   await w.mgr.setDep({ name: CORE, dep: 'dep-x', range: 'latest' }, w.log);
@@ -194,7 +309,7 @@ test('dependency override is a commit on local and needs Apply', async () => {
   assert.equal(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies['dep-x'], '^1.0.0');
 });
 
-test('boot detects a dsh upgrade that reset a core link; reapplyAll re-links', async () => {
+test('boot detects a dsh upgrade that reset a core link; reapplyAll leaves the built-in stock', async () => {
   await w.mgr.migrate({ name: CORE }, w.log);
   await w.mgr.apply({ name: CORE }, w.log);
   // simulate `npm i -g @deepseek-ai/dsh@1.1.0`: real dir back, new version
@@ -207,7 +322,8 @@ test('boot detects a dsh upgrade that reset a core link; reapplyAll re-links', a
   assert.deepEqual(booted.upgrade, { from: '1.0.0', to: '1.1.0', lost: 1 });
   assert.equal(booted.plugins[CORE].linkLost, true);
   await mgr2.reapplyAll(w.log);
-  assert.ok(lstatSync(corePath()).isSymbolicLink());
+  assert.ok(!lstatSync(corePath()).isSymbolicLink());
+  assert.equal(reg().plugins[CORE].linkLost, true);
   assert.equal(reg().upgrade, null);
   assert.equal(reg().dshVersion, '1.1.0');
 });
@@ -222,6 +338,94 @@ test('ops queue is single-flight', async () => {
   await op.promise;
   assert.equal(ops.last().status, 'ok');
   ops.start('c', null, () => {});
+});
+
+test('reapply all preserves registry settings changed while it runs', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const reapply = w.mgr.reapplyAll(w.log);
+  await w.mgr.setSettings({ keepSnapshots: 7 });
+  await reapply;
+  assert.equal(loadRegistry(w.env.registryFile).settings.keepSnapshots, 7);
+});
+
+test('reapply all never checks an origin', async () => {
+  const origin = makeGitOrigin(w.base, 'lpm-git');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  await w.mgr.setTrust({ name: 'lpm-git', trust: true }, w.log);
+  await w.mgr.apply({ name: 'lpm-git' }, w.log);
+  writeFileSync(join(origin.work, 'new.js'), 'export const newest = true;\n');
+  g(origin.work, 'add', '-A');
+  g(origin.work, 'commit', '-q', '-m', 'new release');
+  g(origin.work, 'push', '-q', 'origin', 'main');
+
+  const lines = [];
+  await w.mgr.reapplyAll((line) => lines.push(line));
+  assert.equal(lines.filter((line) => line.startsWith('lpm-git: update available')).length, 0);
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-git'].update, null);
+});
+
+test('reapply all preserves a newer concurrent update check', async () => {
+  await w.mgr.migrate({ name: 'lpm-npm', origin: 'npm' }, w.log);
+  const started = w.mgr.reapplyAll(w.log);
+  const concurrent = loadRegistry(w.env.registryFile);
+  const checkedAt = Date.now() + 60_000;
+  concurrent.plugins['lpm-npm'].update = { available: true, target: 'concurrent-target', checkedAt, error: null };
+  saveRegistry(w.env.registryFile, concurrent);
+  await started;
+  assert.deepEqual(loadRegistry(w.env.registryFile).plugins['lpm-npm'].update, {
+    available: true,
+    target: 'concurrent-target',
+    checkedAt,
+    error: null,
+  });
+});
+
+test('reapply all merges nothing, so an update found meanwhile stays available', async () => {
+  const origin = makeGitOrigin(w.base, 'lpm-git');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  await w.mgr.setTrust({ name: 'lpm-git', trust: true }, w.log);
+  writeFileSync(join(origin.work, 'release.js'), 'export const release = true;\n');
+  g(origin.work, 'add', '-A');
+  g(origin.work, 'commit', '-q', '-m', 'release');
+  g(origin.work, 'push', '-q', 'origin', 'main');
+
+  const started = w.mgr.reapplyAll(w.log);
+  const concurrent = loadRegistry(w.env.registryFile);
+  const mergedTarget = g(origin.work, 'rev-parse', 'HEAD');
+  concurrent.plugins['lpm-git'].update = {
+    available: true,
+    target: mergedTarget,
+    checkedAt: Date.now() + 60_000,
+    error: null,
+  };
+  saveRegistry(w.env.registryFile, concurrent);
+  await started;
+
+  assert.equal(loadRegistry(w.env.registryFile).plugins['lpm-git'].update.available, true);
+});
+
+test('reapply all preserves a concurrent check for a newer release', async () => {
+  const origin = makeGitOrigin(w.base, 'lpm-git');
+  await w.mgr.addNew({ input: origin.url }, w.log);
+  await w.mgr.setTrust({ name: 'lpm-git', trust: true }, w.log);
+  writeFileSync(join(origin.work, 'release-v2.js'), 'export const release = 2;\n');
+  g(origin.work, 'add', '-A');
+  g(origin.work, 'commit', '-q', '-m', 'release v2');
+  g(origin.work, 'push', '-q', 'origin', 'main');
+
+  const started = w.mgr.reapplyAll(w.log);
+  const concurrent = loadRegistry(w.env.registryFile);
+  const newer = {
+    available: true,
+    target: 'release-v3-sha',
+    checkedAt: Date.now() + 60_000,
+    error: null,
+  };
+  concurrent.plugins['lpm-git'].update = newer;
+  saveRegistry(w.env.registryFile, concurrent);
+  await started;
+
+  assert.deepEqual(loadRegistry(w.env.registryFile).plugins['lpm-git'].update, newer);
 });
 
 test('agent drafts point at the repo, or at the update worktree for conflicts', async () => {

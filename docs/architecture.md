@@ -35,9 +35,12 @@ Three rules never change:
 |---|---|---|
 | `registry.json` (`.v1.bak`, `.corrupt-*`) | the manager's only state file, `0600` | no — but `Repair installation` can rebuild it from the repos |
 | `<name>/` (`@scope__pkg/`) | the plugin's git repo (`upstream`, `local`) | **no** — this is your work |
-| `.deployed/<name>@<sha12>/` | immutable snapshots (git worktrees); `.deployed/<name>` is the stable link | yes (rebuilt on demand); the live one and the rollback target are protected |
+| `<name>/.git/lpm/features/<id>/` | private captured feature patch, touched files, redacted session dump and summary | yes, only if you no longer need the feature catalog |
+| `<name>/.git/lpm/work-sessions.json` | pending Work-on-it session-to-base bindings | no — until the resulting commit is Applied |
+| `.deployed/<name>@<sha12>/` | immutable snapshots (git worktrees); `.deployed/<name>` is the stable link | yes (rebuilt on demand); the running and the previous version are protected |
+| `.undo/` | copy of `scripts/undo.mjs` and `lib/`, refreshed at every start, for when dsh will not start | yes (the next start recreates it) |
 | `.work/<name>/` | trial-merge worktree during an update/conflict | only via Abort |
-| `.backup/<pkg>@<ver>/` | the original of a built-in dsh package | **no** while the package is overridden |
+| `.backup/<pkg>@<ver>/` | the original of a built-in dsh package (`~2`, `~3`… for later ones), and installed copies of profile plugins kept before being replaced | **no** while the package is overridden |
 | `.nested/` | private `node_modules` of a core package | no while overridden |
 | `.txn/` | journal of operations in flight | no — recovery reads it |
 | `.trash/<name>-<time>/` | repos removed with *Delete local plugin* | yes, when you are sure |
@@ -48,9 +51,11 @@ Three rules never change:
 | Module | Role |
 |---|---|
 | `index.js` | plugin entry: platform check, startup recovery (in the single-flight queue), health timer, route registration |
-| `routes.js` | the HTTP API: auth, validation, one error shape ([api.md](api.md)) |
-| `actions.js` | everything the UI can ask for; orchestrates the modules below |
-| `ops.js` | single-flight operation queue, logs, history, failure advice |
+| `routes.js`, `contract.js`, `compatibility.js` | the HTTP API, its shared action/version contract, and client/server capability negotiation |
+| `actions.js` | the public manager facade; orchestrates the modules below without exposing their implementation seams |
+| `agent-drafts.js`, `feature-drafts.js` | inert, safety-guarded prompts for work, conflicts, crash recovery, latest-release squash and isolated feature replay |
+| `features.js` | private Work-on-it capture, exact patches, redacted session artifacts and feature selection |
+| `ops.js` | single-flight operation queue, redacted durable history, failure advice |
 | `status.js` | the plugin state machine ([state-machine.md](state-machine.md)) |
 | `registry.js` | schema, migrations, quarantine, rebuild, durable writes |
 | `txn.js` | operation journal + fault injection |
@@ -59,6 +64,7 @@ Three rules never change:
 | `deploy.js` | snapshots, load check, atomic link swap, retention |
 | `link.js` | wiring dsh to a deployment (profile dependency / core package symlink) |
 | `repo.js`, `git.js`, `gitstate.js` | git repos, git wrappers, the single interpretation of a repo's state |
+| `pool.js` | bounded concurrency and prepare-then-commit staging for independent reads/checks |
 | `sources.js` | npm and git origins, version comparison, input validation, tarball safety |
 | `run.js`, `redact.js` | child processes (process groups, timeouts, capped output), secret redaction |
 | `messages.js`, `platform.js` | failure advice, platform and permission messages |
@@ -69,11 +75,11 @@ Three rules never change:
 `Check now` fetches the origin (git: `--prune-tags`; npm: the version matching your spec). *Update* merges the new `upstream` into `local` in `.work/` (never in the live tree):
 
 - clean merge → built and checked there (source-built plugins) → fast-forwards `local`. **Nothing is deployed** — Apply does that.
-- conflict → stays pending (worktree + files listed); *Finish update* refuses while conflict markers remain; *Abort* throws the trial away.
+- conflict → stays pending (worktree + files listed); *Finish update* refuses while conflict markers remain or a conflicted file is not marked resolved (`git add` / `git rm`), then checks the package as a clean update does; *Abort* throws the trial away.
 - renamed package, unsupported manifest, unreachable origin → refused before anything changes.
 
 Origins: npm (`name`, `name@1.2.3`, `name@tag`), git (newest stable release tag; `url#tag`, `#branch`, `#commit` pin it; a pinned tag/commit never moves, a pinned branch follows only itself).
 
 ## dsh upgrades
 
-A new dsh install resets symlinks inside it. At every start the manager compares the dsh version and checks every applied plugin's link; affected plugins become **Link lost** / **Reapply required** and the registry never claims they are active. *Reapply all* checks origins, merges clean updates and re-links; one failing plugin never blocks the others, and it is safe to run repeatedly.
+A new dsh install resets symlinks inside it. At every start the manager compares the dsh version and checks every applied plugin's link; affected plugins become **Link lost** / **Reapply required** and the registry never claims they are active. *Reapply all* switches each one back to its Running version (ADR 0002): no origin check, merge or commit. A built-in plugin whose Running version was applied on another dsh version is left stock and reported (interim rule, ADR 0003). One failing plugin never blocks the others, but the operation then fails, that plugin stays Link lost and the banner stays. It is safe to run repeatedly.

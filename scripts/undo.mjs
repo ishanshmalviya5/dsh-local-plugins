@@ -2,6 +2,8 @@
 // Emergency undo: put the original plugins back WITHOUT dsh running.
 // Use it when a deployed plugin keeps dsh from starting, so Settings → Local Plugins is unreachable.
 //
+// Every dsh start installs it as <dsh home>/local-plugins/.undo/scripts/undo.mjs.
+//
 //   node undo.mjs --list                       show what is applied
 //   node undo.mjs --all                        restore every applied plugin
 //   node undo.mjs <plugin> [<plugin> …]        restore just these
@@ -20,7 +22,14 @@ const root = resolve(here, '..');
 const argv = process.argv.slice(2);
 const flag = (n) => { const i = argv.indexOf(n); return i === -1 ? null : argv[i + 1] ?? null; };
 const has = (n) => argv.includes(n);
-const names = argv.filter((a, i) => !a.startsWith('--') && !['--profile', '--home', '--dsh-root'].includes(argv[i - 1]));
+const VALUED = ['--profile', '--home', '--dsh-root'];
+const names = argv.filter((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
+// An option that is silently ignored (a typo, `--home=dir`) would make this act on the default home.
+const bad = argv.find((a, i) => a.startsWith('-') && !['--list', '--all'].includes(a) && !(VALUED.includes(a) && argv[i + 1] && !argv[i + 1].startsWith('-')));
+if (bad) {
+  console.error(`unknown option or missing value: ${bad} (write "--home <dir>"); nothing was changed`);
+  process.exit(1);
+}
 
 const { assertSupportedPlatform } = await import(pathToFileURL(join(root, 'lib/platform.js')).href);
 try { assertSupportedPlatform(); } catch (err) { console.error(err.message); process.exit(1); }
@@ -41,9 +50,11 @@ function findDsh() {
 }
 
 const dshHome = resolve(flag('--home') ?? (process.env.DSH_HOME?.trim() || join(process.env.HOME, '.dsh')));
+process.env.DSH_HOME = dshHome; // the `dsh plugin` child processes must write to the same home
 const env = createEnv({ dshHome, profile: flag('--profile') ?? 'web', dsh: findDsh() });
 if (!existsSync(env.registryFile)) { console.error(`no registry at ${env.registryFile}`); process.exit(1); }
-const applied = Object.values(loadRegistry(env.registryFile).plugins).filter((p) => p.applied);
+// (an unfinished crash revert may have taken a plugin out without restoring the original)
+const applied = Object.values(loadRegistry(env.registryFile).plugins).filter((p) => p.applied || p.revert);
 
 if (has('--list') || (!has('--all') && !names.length)) {
   if (!applied.length) console.log('nothing is applied');

@@ -224,6 +224,7 @@ test('restart during a conflict: the pending update survives, can be inspected, 
   await assert.rejects(mgr2.apply({ name: 'lpm-conf' }, w.log), (e) => e.code === 'INVALID_STATE_CONFLICT');
   await assert.rejects(mgr2.finish({ name: 'lpm-conf' }, w.log), /conflict markers remain/);
   writeFileSync(join(p.pending.worktree, 'shared.js'), '// resolved\n');
+  g(p.pending.worktree, 'add', 'shared.js');
   assert.equal((await mgr2.finish({ name: 'lpm-conf', allowScripts: true }, w.log)).status, 'merged');
   assert.match(readFileSync(join(repo('lpm-conf'), 'shared.js'), 'utf8'), /resolved/);
   assert.equal(reg().plugins['lpm-conf'].pending, null);

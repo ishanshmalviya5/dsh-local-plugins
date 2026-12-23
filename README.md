@@ -12,12 +12,13 @@
 |---|---|---|
 | **Fix or tweak a plugin and keep the fix** | **+ Add → Migrate**, edit, **Commit**, **Apply** | Your change runs in dsh and survives updates and reinstalls |
 | **Take the author's new release without losing your tweaks** | **Update** | The new version *plus* your changes; if both touched the same lines you are asked, and nothing breaks meanwhile |
-| **Go back** when a change misbehaves | **Deploy older commit…** | The earlier version, instantly |
+| **Go back** deterministically when a change misbehaves | **Deploy exact commit…** | The exact Git commit you select, with no fuzzy feature replay |
+| **Rebuild one or several features you developed with an agent** | **Deploy features…** → select features → **Open in Creator mode** | A new agent gets the exact patches and saved session context, then prepares a commit for you to inspect and Apply |
 | **Customize a built-in dsh feature** (for example a model provider) | the same steps, on a built-in plugin | Your version runs; **Unlink** gives the original back |
 | **Let an AI agent change a plugin safely** | **Work on it** | An agent opens inside that plugin's folder with the context filled in; it can't switch anything on — only you can |
-| **Keep your history tidy so updates stay easy** | **Squash my changes** | An agent collapses all your commits into one on top of the original release; a backup branch is made first and it checks the code is unchanged |
+| **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
 | **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
-| **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Your customizations are switched back on |
+| **Recover after dsh was upgraded or reinstalled** | **Reapply all** | Each plugin's running version is switched back on; built-in ones stay stock if the dsh version changed |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
 | **See what you changed versus the original** | look at the card | "3 files changed vs original", and what is running right now |
 | **Stop customizing a plugin** | **Unlink**, then **Delete…** if you like | The original is back; your work is kept in a trash folder you can restore |
@@ -42,7 +43,7 @@ You need `git`, `npm` and Node 26 or newer, on macOS or Linux ([details](#compat
 
 1. **+ Add → Migrate** and pick a plugin you already use. Anything you had already changed by hand is kept as your starting point.
 2. Make your change — edit the files in `~/.dsh/local-plugins/<plugin>`, or press **Work on it** to have an AI agent do it with you.
-3. **Commit**, then **Apply**, then restart dsh web.
+3. **Commit**, then **Apply**, then restart dsh web. Apply, **Update** and **Dependency overrides** never commit for you: with uncommitted edits they stop, name the files and offer **Commit**.
 
 That's the whole loop. Nothing changes in dsh until you click **Apply**, and if the new version can't be built or doesn't pass the checks, the old one simply keeps running.
 
@@ -50,16 +51,16 @@ That's the whole loop. Nothing changes in dsh until you click **Apply**, and if 
 
 <details><summary><b>The author released a new version</b></summary>
 
-Press **Check now** (it also checks shortly after dsh starts). A plugin with news shows **Update available**; click **Update**. Your changes and the new release are combined for you. If you and the author changed the same lines, the card lists those files and you choose: fix them (or press **Fix with agent**) and **Finish update**, or **Abort** to forget the attempt. Your running plugin is untouched throughout; you decide when to **Apply**.
+Press **Check now** (it also checks shortly after dsh starts). A plugin with news shows **Update available**; click **Update**. Your changes and the new release are combined for you. If you and the author changed the same lines, the card lists those files and you choose: fix them and mark each one with `git add` (keep) or `git rm` (delete) in the worktree (or press **Fix with agent**, which asks the agent to do both), then **Finish update**, or **Abort** to forget the attempt. Your running plugin is untouched throughout; you decide when to **Apply**.
 
 ![A conflicting update: which files, and three safe choices](docs/images/conflict.png)
 </details>
 
 <details><summary><b>A change made things worse</b></summary>
 
-Click **Deploy older commit…** and pick the version that worked. If dsh itself starts misbehaving right after you applied something, it notices, puts the last working version back, and shows a message — your edits are saved for you to fix with **Work on it**.
+Click **Deploy exact commit…** and pick the version that worked. If dsh crashes right after you applied something, it notices, takes that code out (a built-in plugin gets its original back, a third-party one the newest upstream release that loads), and shows a message — your edits are saved for you to fix with **Work on it**.
 
-If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.deployed/dsh-local-plugins/scripts/undo.mjs --all`
+If dsh won't start at all, run this in a terminal to put every original plugin back: `node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all` (for another dsh home or profile, add `--home <dir>` or `--profile <name>`)
 </details>
 
 <details><summary><b>I'm customizing a built-in plugin and want out</b></summary>
@@ -107,16 +108,16 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 
 How this is guaranteed: [Security](docs/security.md) · [Recovery](docs/recovery.md) · [How it works](docs/architecture.md).
 
-## Compatibility — dsh-local-plugins 0.3.0
+## Compatibility — dsh-local-plugins 0.3.1
 
 | Where | Status |
 |---|---|
-| macOS (Apple silicon), Node 26 | ✅ **Supported.** Tested by hand end to end against a real dsh, and in CI |
+| macOS (Apple silicon), Node 26 | ✅ **Supported.** Tested end to end in a browser against an isolated dsh, and in CI |
 | Linux (Ubuntu), Node 26 | 🟡 Lint, all unit tests and package checks pass in CI. Not yet tried end to end against a real dsh |
 | Linux, Node 22 / 24 | 🟡 Same CI results, but outside the supported range (needs Node 26 or newer) |
 | Windows | ❌ Not supported — it says so and doesn't start |
 
-Built and tested against **dsh 0.2.0-rc.2**. Upgrading from version 0.1 needs nothing from you: your plugins stay exactly as they are (details in the [CHANGELOG](CHANGELOG.md)).
+Tested against **dsh 0.2.2-rc.5 (Cordis 4.1) and dsh 0.3.0-rc.4 (Cordis 4.2)**. Upgrading from version 0.1 needs nothing from you: your plugins stay exactly as they are (details in the [CHANGELOG](CHANGELOG.md)).
 
 ## Good to know
 

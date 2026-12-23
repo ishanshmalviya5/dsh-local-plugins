@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.3.1 — 2026-12-23
+
+### Security
+- **A password or token in a git address stays with git.** It is now kept out of everything the Local Plugins page receives, the running and recent operations and their logs, error messages, notices, agent prompts and the operation log. Entries an earlier release wrote to the operation log are cleaned at the next start. If you used such an address before, consider replacing the token. The stored address itself is unchanged, so fetching keeps working.
+
+### Fixed
+- **Works on dsh 0.3** (tested on 0.3.0-rc.4) as well as 0.2.2-rc.5. 0.3.0 refused to serve its API on dsh 0.3, where dsh authenticates the request itself.
+- **dsh 0.2: settings can be saved after a crash revert.** The reverted plugin could not import dsh's packages until a restart (`ERR_MODULE_NOT_FOUND … @deepseek-ai/dsh-tools`), and dsh then refused to save settings, so the Preview Notice could not be acknowledged. A deployed snapshot now links its `@deepseek-ai` peer dependencies to the copy dsh runs.
+- **An operation no longer fails now and then with `index.lock: File exists`.** Reading a plugin's state could refresh its repo's git index just as Save, Apply or Remove override was committing.
+- **Work on it fills the new session's prompt every time.** dsh drops an unshown session's draft when nothing holds the session; it is now held until the session is shown. The crash pop-up now stays and says why when it cannot open a session, instead of closing silently.
+- **Captured features include what you asked for.** A feature's summary had none of the requests from its dsh session: it now lists them, without the context dsh adds to the conversation, and the feature is described by your latest one. A session is also read when the path to the plugin repo goes through a link. Features captured before this keep their old summary.
+- **A Deploy features session leaves your repo on `local`**, so Commit, Apply and Update keep working. The agent now rebuilds in a separate worktree. A repo an earlier session left on a replay branch goes back to `local` at the next action; uncommitted edits there are named and left alone.
+- **A plugin whose uncaught error takes dsh down is now reverted.** dsh disposes its plugins before it exits 1, which was recorded as a clean shutdown. Only an exit with code 0 or 130 is one now.
+- **Finish update** no longer reports "merged" when the merge was aborted or reset in the update worktree.
+- **Finish update** needs every conflicted file marked resolved (`git add` to keep, `git rm` to delete), including deleted and binary files, which have no conflict markers; hand-resolved files need this too. It now refuses a renamed package or unsupported manifest after a conflict, as after a clean update.
+- **A plugin with a conflicted update can be unlinked**, from the UI and with `undo.mjs`. The unfinished update and your conflict resolutions are kept, to finish or abort later.
+- **Clean up** keeps the running and the previous version at any retention setting (at "keep 1", or after deploying an older commit, the rollback version could be deleted).
+- **Clean up** keeps a trial-merge folder that may hold your conflict resolutions when no Update tracks it any more (for example after a registry rebuild).
+- **A crash revert completes even if dsh dies during it.** It is recorded before it starts and takes the crashing code out of dsh first; the next start finishes the rest. `undo.mjs` also restores a plugin whose revert is unfinished. Before, a plugin that killed dsh quickly could keep it in a crash loop.
+- **Reapply all** only switches Link lost plugins back to their **Running version**: it no longer checks origins, merges updates or commits, so a rollback stays in effect and a conflict or an offline origin cannot leave a plugin off. If any plugin cannot be restored it stays **Link lost**, the banner stays and the operation reads as failed, with the reason per plugin. When the dsh version has changed, built-in plugins are left stock and the result says so (interim rule).
+- A healthy plugin is no longer reverted because a second dsh started on the same home, because a dsh of another profile started, because the machine restarted, or because dsh's terminal was closed, within 60 s of a start after Apply.
+- **The emergency undo command exists after a normal install.** Every dsh start installs it as `~/.dsh/local-plugins/.undo/scripts/undo.mjs`; the path the docs gave before was only created by `self-deploy.sh`.
+- `undo.mjs --home <dir>` now changes only that home: its `dsh plugin` calls wrote to the default home. Unknown options and missing values are refused instead of ignored.
+- **Apply override** no longer leaves its journal entry open, which made the next start report an interrupted Apply that had in fact succeeded.
+- **Delete** checks what dsh really loads, not only the record (for example after a registry rebuild). A plugin dsh still uses is not deleted: its card shows **Applied**, so you can **Unlink** first.
+- A **registry rebuild** recognises plugins dsh is really running: they show **Applied**, and a built-in plugin keeps the backup and version **Unlink** needs.
+- **Unlink** of a built-in plugin builds the replacement before removing your version. Offline, or with no usable backup, it fails and dsh keeps the package it has.
+- A partly failed **Apply** now records what dsh will actually load. If it failed after switching to the new commit, the card shows **Applied** with that commit (so **Unlink** works and **Delete** is refused); a built-in package the Apply had moved aside is put back.
+- **Migrate keeps hand edits for git-origin plugins too.** Edits made to the installed copy are committed onto `local`; publishing differences (files a package does not ship, a rewritten `package.json`) are not mistaken for edits when the published copy can be fetched.
+- A real installed folder is copied to `.backup/` before Apply, Reapply all, Unlink or a crash revert replaces it, and a new backup of a built-in package no longer overwrites an earlier one.
+
+### Added
+- A browser suite (`npm run test:browser`) that drives an isolated dsh 0.2.2-rc.5 (Cordis 4.1) and the latest release, 0.3.0-rc.4 (Cordis 4.2), with a local fake model for agent flows.
+- **Deploy features.** A Work-on-it session is bound to its starting commit, and the next normal Apply captures an immutable feature record: exact patch, touched files, commit metadata, redacted full session context and a readable summary. One or many captured features can be selected in a modal and handed to a Creator-mode agent; the separate **Deploy exact commit…** path remains deterministic and unchanged.
+- Shared server/client action and API compatibility contract. Unknown versions are read-only, and optional Settings navigation and agent-session capabilities degrade explicitly instead of failing the whole client.
+- Operation history is restored from a compact JSONL log after restart, retaining status, action, commit/snapshot metadata and static recovery advice without persisting arbitrary request, result, error or log data.
+- `mapStaged` concurrency primitive.
+
+### Changed
+- **Apply, Update and Dependency overrides no longer commit your files.** With uncommitted edits they change nothing, list the files and offer **Commit** (error code `UNCOMMITTED_EDITS`). Deploying an exact commit is unaffected. Finish update keeps unrelated uncommitted edits as they are, and refuses, keeping your resolution, if the update would overwrite them.
+- Replaced the **Local plugins** sidebar button with an update-available toast (dsh `shell.overlay` slot). Crash popups still appear.
+- Lower idle cost. `state` answers the per-plugin git facts from a 20 s cache (override with `LPM_GIT_CACHE_TTL_MS`, `0` disables), dropped whenever an operation starts or finishes; at most 4 repos are inspected at once. `state` takes an optional `{ "fresh": true }` to bypass the cache (the web client sends it for user-driven reads, not for timer polls). The web client skips idle polls while the tab is hidden. The startup update check runs 4 origins at a time instead of one by one. Response shapes are unchanged.
+- Split client host/state adapters and agent-draft construction into focused modules while preserving the public manager and Cordis entrypoint contracts. Response shapes are unchanged.
+
+### Known issues
+- After **Save override**, the Dependency overrides dialog still shows the check of the previous **Apply override**. The card correctly says the new override is not applied.
+
 ## 0.3.0 — 2026-10-22
 
 ### Added

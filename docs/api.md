@@ -14,8 +14,8 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 
 | Rule | Behaviour |
 |---|---|
-| Authentication | Every request goes through dsh's own `connection.requestRejection(req)` (cookie/token + Host/Origin fence). `401 UNAUTHORIZED` / `403 FORBIDDEN` on refusal. |
-| Fail closed | If dsh's check is not available, **nothing is served**: `503 UNAVAILABLE`. |
+| Authentication | dsh's own (cookie/token + Host/Origin fence). On dsh 0.2 every request goes through `connection.requestRejection(req)` (`401 UNAUTHORIZED` / `403 FORBIDDEN` on refusal); on dsh 0.3 the route is registered with `auth: 'required'` and dsh refuses before the handler runs. |
+| Fail closed | With neither that check nor a caller admitted by dsh, **nothing is served**: `503 UNAVAILABLE`. |
 | Method | `POST` only (`405 METHOD_NOT_ALLOWED`). Unknown action: `404 NOT_FOUND`. |
 | Content type | Must be `application/json` (`415 UNSUPPORTED_MEDIA_TYPE`) — a cross-site `<form>` cannot send it. |
 | Body | A JSON object, at most 1 MB (`400 INVALID_INPUT`, `413 BODY_TOO_LARGE`). |
@@ -30,10 +30,13 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 
 | Action | Body | `value` |
 |---|---|---|
-| `state` | — | `{ apiVersion, bootId, env, restartNeeded, upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
+| `state` | `{ fresh? }` (true bypasses the 20 s git-state cache) | `{ apiVersion, bootId, env, restartNeeded, upgrade, op, lastOp, plugins[], quarantine, settings, notices[], issues[], registryError? }`. Each plugin carries `status { id, label, primary, allowed[], invalid[] }` and `git { local, upstream, deployed, uncommitted, notApplied, … }`. A damaged registry is reported as `registryError` instead of an HTTP error. |
 | `installed` | — | `{ profile[], core[] }` — plugins that could be migrated. |
 | `commits` | `{ name }` | `{ commits[] }` newest first (for "deploy older commit"). |
 | `agentDraft` | `{ name, mode?: "work"\|"conflict"\|"crash"\|"squash" }` | `{ path, text }` — a prefilled, unsent agent prompt. |
+| `recordWorkSession` | `{ name, sessionId, base? }` | Bind the newly-created dsh Work-on-it session to the current `local` commit. When the client supplies `base`, the server refuses a stale handoff. Only one Work-on-it capture may be pending per plugin; explicit `ref` deploys do not consume it. |
+| `features` | `{ name }` | Private captured Work-on-it feature metadata and artifact paths for one plugin. Raw patch/session content is never inlined into the response. |
+| `featureDraft` | `{ name, featureIds: string[] }` | `{ path, text }` — a Creator-mode prompt for replaying the selected immutable feature artifacts. Unknown or cross-plugin IDs are rejected. |
 | `op` | `{ id }` | the operation (`status`, `log`, `error`, `errorCode`, `needsTrust`, `request`, `durationMs`). |
 | `history` | — | `{ operations[] }` newest first (no logs inline; `op` returns one with its log) |
 | `diskUsage` | — | `{ plugins{ name: { repo, snapshots, snapshotCount, worktrees, backups, total } }, trash, total }` (measured on demand) |
@@ -49,18 +52,20 @@ Responses are JSON. This is the contract the bundled web client uses; `apiVersio
 | `migrate` | `{ name, origin?: "auto"\|"npm"\|"git" }` | Track an installed plugin (captures hand edits). |
 | `add` | `{ input }` | npm: `name`, `name@1.2.3`, `name@tag`. Git: URL, `github:u/r`, `git@host:u/r`, each optionally `#tag`, `#branch` or `#commit` (pinned). |
 | `check` | `{ names? }` | Look for updates; read-only. |
+| `prepareSquash` | `{ name }` | Refresh and advance only `upstream` for the latest-release squash flow; `local` and the live deployment are untouched. |
+| `prepareFeatures` | `{ name }` | Refresh only `upstream` for an isolated feature replay. If `local` still lacks upstream, the normal Update-available state is preserved. |
 | `update` | `{ name, allowScripts?, alwaysAllow? }` | Merge the origin into `local` in a separate worktree. Result `merged`, `conflict` or `up-to-date`. |
-| `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. |
-| `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). |
+| `finish` / `abort` | `{ name, … }` | Complete or discard a conflicted update. `finish` needs every conflicted file marked resolved in the update worktree (`git add` / `git rm`). |
+| `apply` | `{ name, ref?, allowScripts?, alwaysAllow? }` | Deploy a commit (default: `local`). Repeating it is a no-op (`value.noop`). A normal `local` Apply also publishes pending Work-on-it feature artifacts; an explicit `ref` remains the deterministic commit path and never captures/consumes feature bindings. |
 | `restore` | `{ name }` | Reinstall the original (its exact original spec). Repeating it is a no-op. |
 | `commit` | `{ name, message? }` | Commit the working tree on `local`. |
 | `setDep` | `{ name, dep, range }` | `range: null` removes the override. |
 | `applyDep` | `{ name, dep?, range?, allowScripts?, alwaysAllow? }` | Save the override (if `dep` is given), apply, then verify it is in the committed `package.json`, the deployment and the installed dependency. Result carries `verified`; the outcome is kept as `overrideCheck` in the plugin state. A failed verification is an error. |
 | `trust` | `{ name, trust }` | Grant/revoke "always allow scripts". |
 | `delete` | `{ name, confirmName }` | Stop tracking a plugin: its repo moves to `.trash/`. Needs the exact name typed back; refused while applied (`NOT_UNLINKED`) or mid-update. |
-| `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the live one or the rollback target. |
+| `cleanup` | `{ execute? }` | Remove snapshots beyond retention and leftover trial-merge folders (preview with `cleanupPreview`). Never the running or the previous version, or a folder with conflict resolutions. |
 | `repair` | — | Recover interrupted operations, sweep stale files, reconcile registry ↔ disk ↔ git. Safe to repeat. |
-| `reapplyAll` | — | After a dsh upgrade: check, merge clean updates, re-link. |
+| `reapplyAll` | — | After a reinstall or upgrade of dsh: re-link each Link lost plugin at its Running version; no origin check, update or commit. Returns `{ summary, notes }` (`notes`: built-in plugins left stock because the dsh version changed). The operation fails if any plugin could not be restored. |
 
 ## Plugin states and what is allowed
 
@@ -75,6 +80,7 @@ An action that is not legal in the current state is refused with `409 INVALID_ST
 | `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `BODY_TOO_LARGE`, `INVALID_INPUT` | 404 / 405 / 415 / 413 / 400 | malformed request |
 | `BUSY` | 409 | another operation is running (`details.running`) |
 | `INVALID_STATE_*` | 409 | not legal in this state |
+| `UNCOMMITTED_EDITS` | 409 | `apply` (without `ref`), `update`, `setDep`, `applyDep` and a `finish` that would overwrite them never commit your files; the message lists them |
 | `NEEDS_PERMISSION` | 409 | scripts need your approval (`details.needsTrust[]`); retry with `allowScripts` or `alwaysAllow` |
 | `PACKAGE_RENAMED`, `INCOMPATIBLE_MANIFEST`, `BAD_PACKAGE` | 409 / 409 / 400 | the package itself is unusable (nothing changed) |
 | `GIT_REF_NOT_FOUND`, `GIT_TAG_DELETED`, `GIT_BRANCH_DELETED`, `ORIGIN_UNREACHABLE` | 400 / — | git origin problems (recorded on the plugin's `update.error`) |
@@ -84,3 +90,9 @@ An action that is not legal in the current state is refused with `409 INVALID_ST
 | `COMMAND_FAILED`, `COMMAND_TIMEOUT`, `INTERNAL_ERROR` | 500 | a command failed / timed out / unexpected |
 
 Messages follow one rule: say **what happened**, whether **the current deployment is safe**, and **what to do next**.
+
+### Git-state cache and out-of-band edits
+
+`state` serves the per-repo git facts (`uncommitted`, `changedVsOriginal`, `notApplied`, branch heads) from a 20 s cache (`LPM_GIT_CACHE_TTL_MS`, `0` disables). Every manager action invalidates it, and the Settings page, its Refresh button and the visibility-change refresh send `{ fresh: true }`; only the background poll uses the cache. Edits made outside the manager (an editor or agent writing into `~/.dsh/local-plugins/<name>`) are visible after at most 20 s, or immediately with `fresh: true`. A stat-based check (`.git` / HEAD / index mtime) was considered and rejected: it cannot see edits to tracked or untracked working-tree files without scanning the tree, so it would only look like a safety net. Tests that edit a repo directly must call `state({ fresh: true })`.
+
+Every `state` response, including a response carrying `registryError`, includes the `contract` metadata from `lib/contract.js`: API version, direct/background action names and detected server capabilities. The client treats an unknown version as read-only and degrades optional agent/navigation features instead of assuming they are available.
