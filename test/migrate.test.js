@@ -109,3 +109,42 @@ test('an earlier backup of a built-in package is not overwritten by the next one
   await w.mgr.reapplyAll(w.log);
   assert.ok(backups().some((dir) => /hand edit/.test(text(join(dir, 'lib/index.js')))));
 });
+
+/** An origin with a `dev` branch ahead of the v1.0.0 release, installed from git at `ref`. */
+function installGitRef(ref) {
+  const origin = installGitPlugin();
+  g(origin.work, 'checkout', '-q', '-b', 'dev');
+  writeFileSync(join(origin.work, 'dev.js'), 'export const dev = true;\n');
+  g(origin.work, 'add', '-A');
+  g(origin.work, 'commit', '-qm', 'dev');
+  g(origin.work, 'push', '-q', 'origin', 'dev');
+  const profile = JSON.parse(text(join(w.profileDir, 'package.json')));
+  profile.dependencies[NAME] = `git+${origin.url}#${ref}`;
+  writeFileSync(join(w.profileDir, 'package.json'), JSON.stringify(profile));
+  return origin;
+}
+const tracked = () => JSON.parse(text(w.env.registryFile)).plugins[NAME];
+
+test('a git install spec ending in #ref is migrated from git at that ref', async () => {
+  const origin = installGitRef('dev');
+  await w.mgr.migrate({ name: NAME }, w.log);
+  assert.equal(tracked().source.type, 'git');
+  assert.equal(tracked().source.pin.ref, 'dev');
+  assert.equal(tracked().originalSpec, `git+${origin.url}#dev`);
+  assert.ok(existsSync(repo('dev.js')));
+});
+
+for (const [why, ref] of [['names nothing', 'no-such-ref'], ['is not a tag, branch or commit', 'semver:^1.0.0']]) {
+  test(`Migrate refuses a #ref that ${why}, and does not switch to npm`, async () => {
+    installGitRef(ref);
+    await assert.rejects(w.mgr.migrate({ name: NAME }, w.log), /Nothing was changed/);
+    assert.ok(!existsSync(w.env.repoDir(NAME)));
+  });
+}
+
+test('Migrate refuses, rather than using npm, when the repository of a #ref spec cannot be reached', async () => {
+  const origin = installGitRef('dev');
+  rmSync(origin.bare, { recursive: true, force: true });
+  await assert.rejects(w.mgr.migrate({ name: NAME }, w.log), /Could not reach.*Nothing was changed/);
+  assert.ok(!existsSync(w.env.repoDir(NAME)));
+});
