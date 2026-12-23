@@ -10,7 +10,7 @@ Status is what has actually been demonstrated, not what is intended. **Shown** =
 | Invalid registry is recoverable | Shown | `registry.test.js` (corrupt/invalid/too new); `recovery.test.js` "corrupt registry is kept aside and rebuilt" |
 | Rollback is reliable | Shown | `recovery.test.js` "rollback: A → B → C…", retention, unknown commit, rebuild of a deleted snapshot |
 | Update conflicts are recoverable | Shown | `git-sources.test.js` "restart during a conflict…", "abort returns to a known state", interrupted merge |
-| DSH upgrades are recoverable | Shown | `manager.test.js` "boot detects a dsh upgrade…"; e2e scenario 12 (reinstall → banner → Reapply all); `reapply.test.js`; `recovery.test.js` missing built-in package restored |
+| DSH upgrades are recoverable | Shown | `reset.test.js`, `reset-terminal.test.js`, `reapply.test.js`, `reapply-prompt.test.js`; `recovery.test.js` missing built-in package restored; browser specs `reset-upgrade`, `reset-terminal`, `reset-builtin`, `reapply-*` |
 
 ## Deployment
 | Criterion | Status | Evidence |
@@ -36,7 +36,7 @@ Status is what has actually been demonstrated, not what is intended. **Shown** =
 | Every plugin has a clear state; primary action follows state | Shown (logic) + Manual (screens) | `health.test.js` state machine; browser check of the card, banners and buttons in the isolated dsh |
 | Errors explain recovery | Shown | `remove.test.js` advice for every action × code; messages audit |
 | Logs are accessible | Manual | Recent operations, View/Copy log, per-operation log (browser check) + `operations.jsonl` |
-| DSH upgrade flow is obvious | Manual | upgrade banner + Reapply all (e2e scenario 12 asserts the banner and recovery) |
+| DSH upgrade flow is obvious | Shown | browser specs `reset-upgrade`, `reapply-click`, `reapply-self`, `attention` |
 
 ## Testing
 | Criterion | Status | Evidence |
@@ -65,8 +65,10 @@ Status is what has actually been demonstrated, not what is intended. **Shown** =
 3. *No operation silently destroys committed work or the original dsh installation.* — originals go to `.backup`, deleted repos to `.trash`, user work to stash + rescue branch before any revert, `local` is rewritten only by the opt-in Squash agent, and only after a backup branch exists and the code is verified unchanged, tamper-proof path checks.
 
 ## Where the release stands
-0.3.1 (safety and compatibility) is prepared on `release/0.3.1`; it is not tagged or published.
+0.4.0 is prepared on `release/0.4.0`; it is not tagged or published.
 
-Done: 0.2.0, 0.2.1 and 0.3.0 are released. Earlier: 0.2.0 is merged, CI is green, tagged (`v0.2.0`), released on GitHub with the validated package attached, and published to npm. 0.2.1 (the corrected `LICENSE` text) follows the same path: merge, CI, tag, release, npm.
+**Publish 0.3.1 before 0.4.0.** The latest version on npm is 0.3.0, which does not work on dsh 0.3.
+
+Done: 0.2.0, 0.2.1 and 0.3.0 are released. Still open:
 * An end-to-end run on a Linux machine, so the compatibility table can say more than "unit tests and package validation pass in CI".
 * Widening `engines` / `os` only after that run.

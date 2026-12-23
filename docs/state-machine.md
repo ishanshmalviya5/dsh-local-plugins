@@ -10,7 +10,7 @@ One function (`deriveStatus` in `lib/status.js`) decides a plugin's state; the A
 | **UPDATE_AVAILABLE** | the origin has a newer release | Update | same as APPLIED | amber tag + Update button |
 | **CONFLICT** | an update stopped on merge conflicts; nothing was activated | Finish update | finish, abort, restore, trust, repair, work | red tag + conflict banner (files, worktree path, Fix with agent) |
 | **LINK_LOST** | registry says applied, dsh no longer uses it | Reapply | apply, update, restore, commit, setDep, trust, rollback, repair, work, reapply | amber tag |
-| **REAPPLY_REQUIRED** | dsh was upgraded underneath us | Reapply all | as LINK_LOST | amber tag + upgrade banner |
+| **REAPPLY_REQUIRED** | a link was lost and the dsh install changed | Reapply all | as LINK_LOST | amber tag + upgrade banner |
 | **BROKEN** | registry, disk and git disagree (see issues) | Repair installation | restore, repair, work, rollback, trust, **delete** | red tag + issue list |
 | **DISABLED** | it crashed dsh and was taken out | Work on it | apply (only after a new commit), restore, commit, setDep, trust, repair, work, delete | red tag + explanation; only "Work on it" is offered until something new is committed |
 
@@ -23,7 +23,8 @@ TRACKED ──apply──► APPLIED ──commit──► CHANGES_PENDING ─�
 APPLIED/TRACKED ──check──► UPDATE_AVAILABLE ──update (clean)──► CHANGES_PENDING | TRACKED
 UPDATE_AVAILABLE ──update (conflict)──► CONFLICT ──finish──► CHANGES_PENDING
                                                   └─abort───► UPDATE_AVAILABLE
-APPLIED ──dsh upgrade──► REAPPLY_REQUIRED ──reapply──► APPLIED
+APPLIED ──dsh upgrade──► TRACKED (stock; Reapply, then Apply ──► APPLIED)
+APPLIED ──dsh reinstall──► APPLIED (switched back on; if that fails: REAPPLY_REQUIRED ──reapply all──► APPLIED)
 APPLIED ──link vanished──► LINK_LOST ──reapply──► APPLIED
 APPLIED ──dsh restarts < 60 s after Apply──► (built-in: TRACKED, original back)
                                             (third party: APPLIED on the previous upstream release, else DISABLED)

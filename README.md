@@ -19,6 +19,8 @@
 | **Keep your history tidy on the latest release** | **Squash my changes** | The manager refreshes upstream; an agent saves your custom patch, resets to the latest release, reapplies the patch and creates exactly one commit, with a backup branch kept first |
 | **Pin a dependency to a newer version** | **Dependency overrides → Apply override** | The override is saved, deployed and checked: you see a ✔ only when it is really installed |
 | **Recover after dsh was upgraded or reinstalled** | Nothing: it happens at the next start | After an **upgrade** every plugin is back to stock, with your repos and commits kept; after a **reinstall** of the same dsh, your running versions are switched back on |
+| **Get your changes back after a dsh upgrade** | **Reapply** | An agent gets your commits and captured features and commits them again on the latest release; you review it and **Apply** |
+| **Notice problems without opening Settings** | nothing | One card lists what needs you, with **Restart dsh web** when needed; **Dismiss** hides it until a new problem appears |
 | **Try one exact version** | **+ Add**, `name@1.2.3` (or `…#v1.2.0`) | That version, and it stays put |
 | **See what you changed versus the original** | look at the card | "3 files changed vs original", and what is running right now |
 | **Stop customizing a plugin** | **Unlink**, then **Delete…** if you like | The original is back; your work is kept in a trash folder you can restore |
@@ -54,6 +56,11 @@ That's the whole loop. Nothing changes in dsh until you click **Apply**, and if 
 Press **Check now** (it also checks shortly after dsh starts). A plugin with news shows **Update available**; click **Update**. Your changes and the new release are combined for you. If you and the author changed the same lines, the card lists those files and you choose: fix them and mark each one with `git add` (keep) or `git rm` (delete) in the worktree (or press **Fix with agent**, which asks the agent to do both), then **Finish update**, or **Abort** to forget the attempt. Your running plugin is untouched throughout; you decide when to **Apply**.
 
 ![A conflicting update: which files, and three safe choices](docs/images/conflict.png)
+</details>
+
+<details><summary><b>dsh was upgraded</b></summary>
+
+At the first start every plugin goes back to stock, so dsh works straight away. A plugin with changes of yours then offers **Reapply**: one click commits any uncommitted edits, opens an agent and sends it the prompt. Review its commit, then **Apply**. If you have changed Local Plugins itself, its Reapply starts without a click at the first page load.
 </details>
 
 <details><summary><b>A change made things worse</b></summary>
@@ -95,6 +102,7 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 | **Changes pending** | you have newer or uncommitted work that isn't running | **Commit**, then **Apply** |
 | **Update available** | the author has a newer version | **Update** |
 | **Conflict** | an update needs your decision about some files | **Finish update** or **Abort** |
+| **Not applied**, with **Reapply** | dsh was upgraded; your changes are kept but not running | **Reapply**, review, **Apply** |
 | **Link lost** / **Reapply required** | dsh was reinstalled and switching your version back on failed | **Reapply all** (safe to repeat) |
 | **Broken** | the records and the files disagree | **Repair installation** |
 | **Disabled** | it crashed dsh and was taken out so dsh could start | **Work on it**, fix, **Commit**, **Apply** |
@@ -110,7 +118,7 @@ For npm plugins: `name`, `name@1.2.3` or `name@beta`. For plugins from git: a we
 
 How this is guaranteed: [Security](docs/security.md) · [Recovery](docs/recovery.md) · [How it works](docs/architecture.md).
 
-## Compatibility — dsh-local-plugins 0.3.1
+## Compatibility — dsh-local-plugins 0.4.0
 
 | Where | Status |
 |---|---|

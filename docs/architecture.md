@@ -54,6 +54,9 @@ Three rules never change:
 | `routes.js`, `contract.js`, `compatibility.js` | the HTTP API, its shared action/version contract, and client/server capability negotiation |
 | `actions.js` | the public manager facade; orchestrates the modules below without exposing their implementation seams |
 | `agent-drafts.js`, `feature-drafts.js` | inert, safety-guarded prompts for work, conflicts, crash recovery, latest-release squash and isolated feature replay |
+| `self.js`, `self-check.mjs` | Local Plugins as one of your plugins, and the check that a new version of it starts |
+| `reapply-draft.js` | the Reapply prompt |
+| `problems.js` | the current problems the Attention card lists |
 | `features.js` | private Work-on-it capture, exact patches, redacted session artifacts and feature selection |
 | `ops.js` | single-flight operation queue, redacted durable history, failure advice |
 | `status.js` | the plugin state machine ([state-machine.md](state-machine.md)) |

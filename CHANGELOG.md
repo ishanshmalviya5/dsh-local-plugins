@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.4.0)
+## 0.4.0 — 2026-12-23
+
+Publish 0.3.1 first: npm has 0.3.0, which does not work on dsh 0.3.
 
 ### Added
 - **After a dsh upgrade, plugins return to stock** at the first start: third-party plugins to their latest release, built-in ones to what the new dsh ships. Repos and commits are kept.

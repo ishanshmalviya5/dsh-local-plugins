@@ -9,8 +9,11 @@ Every failure in the UI shows **what happened**, **whether the current setup is 
 4. *build exited 1* / *timed out* → fix the build (or retry if it was a network blip). Nothing half-built was switched on.
 5. *dependency … is missing* → a dependency could not be installed (bad range, unreachable path). Check `dependencies`, or remove the override that points at it.
 
+## My changes stopped running after a dsh upgrade
+That is intended: at the first start on a new dsh version every plugin goes back to stock. Your repos and commits are kept. Press **Reapply** on the plugin's card, review the agent's commit, then **Apply**. If Reapply says it could not run, fix the reason it names and press it again. A plugin that could not be returned to stock is listed on the Attention card and tried again at the next start.
+
 ## A plugin's link disappeared ("Link lost" / "Reapply required")
-dsh was upgraded or reinstalled and reset its links. Click **Reapply all** in the banner (safe to repeat): it switches each plugin back to the version that was running, without looking for updates. If the dsh version changed, built-in plugins are left stock; **Apply** one yourself once you want your version on the new dsh, or **Unlink** it. If Reapply all fails, the message gives the reason per plugin; fix it and run it again. If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
+dsh was reinstalled and reset its links, and switching your version back on at the first start failed. Click **Reapply all** in the banner (safe to repeat): it switches each plugin back to the version that was running, without looking for updates. The message gives the reason per plugin; fix it and run it again. If a built-in package folder vanished entirely, **Repair installation** restores it from `.backup/` first.
 
 ## An update stopped on a conflict
 The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`). Resolve each listed file there, then mark it: `git add <file>` to keep it, `git rm <file>` to delete it (or use **Fix with agent**). Editing a file or removing its conflict markers is not enough, and deleted or binary files have no markers. Then **Finish update**. It runs the same checks as a clean update: a release that renames the package or needs a newer manifest is refused, and then **Abort** is the way out. **Abort** throws the trial merge away; your local branch is untouched either way. Nothing is deployed until you Apply. **Unlink** (or `undo.mjs`) still works while the update is stopped: dsh gets the original back and the worktree with your resolutions stays.
@@ -22,7 +25,8 @@ The card lists the files and the worktree (`~/.dsh/local-plugins/.work/<name>`).
 **Deploy exact commit…** (rollback) applies any earlier commit. If dsh keeps restarting after an Apply, the plugin is reverted automatically (see [recovery.md](recovery.md)). If dsh cannot start at all:
 
 ```bash
-node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --reset   # every plugin to its stock latest release
+node ~/.dsh/local-plugins/.undo/scripts/undo.mjs --all     # or: put back exactly what was installed before
 ```
 
 ## "The plugin registry cannot be read" / corrupt registry
