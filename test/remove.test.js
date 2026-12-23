@@ -378,7 +378,7 @@ test('a live profile plugin survives a registry rebuild as applied, and Unlink t
   assert.equal(reg().plugins['lpm-npm'].applied, true);
   await w.mgr.restore({ name: 'lpm-npm' }, w.log);
   await w.mgr.deletePlugin({ name: 'lpm-npm', confirmName: 'lpm-npm' }, w.log);
-  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], 'latest'); // the old range is not in the repo
+  assert.equal(w.env.profilePackageJson().dependencies['lpm-npm'], '^1.0.0'); // the repo records the real spec
 });
 
 test('Delete after a registry rebuild leaves a live built-in override in place', async () => {

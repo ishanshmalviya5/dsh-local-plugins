@@ -391,3 +391,21 @@ test('a summary holds what I asked in a dsh session, not what dsh added to it', 
   assert.equal(feature.name, 'Make it say hello twice.');
   assert.equal(feature.description, 'Make it say hello twice.');
 });
+
+test('a summary holds the agent\'s replies from a dsh session, without its reasoning', async () => {
+  const { mgr } = await trackedManager(new Map([['dsh-session', {
+    events: [
+      userMessage('Add a greeting command.', 'user'),
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'reasoning', text: 'Let me think.' }, { type: 'text', text: 'Added the greeting command.' }] } } },
+    ],
+  }]]));
+  await mgr.recordWorkSession({ name: 'lpm-npm', sessionId: 'dsh-session' });
+  writeFileSync(join(w.env.repoDir('lpm-npm'), 'greeting.js'), 'export const hello = true;\n');
+  await mgr.commit({ name: 'lpm-npm' }, w.log);
+  await mgr.apply({ name: 'lpm-npm' }, w.log);
+
+  const [feature] = (await mgr.features({ name: 'lpm-npm' })).features;
+  const summary = readFileSync(feature.artifacts.summary, 'utf8');
+  assert.equal(summary.split('## Captured agent context\n')[1].trim(), '- Added the greeting command.');
+  assert.ok(feature.behaviorChanges.includes('Added the greeting command.'));
+});

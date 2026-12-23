@@ -8,6 +8,13 @@
 - **Local Plugins applies its own changes.** Before a new version of it goes live it is started on an empty dsh home; one that could not manage your plugins is refused and the working one stays.
 - **Delete Local Plugins entirely.** Every other plugin goes back to stock, Local Plugins leaves dsh, and all repos move to the trash folder, which the confirmation shows. Nothing is erased.
 
+### Fixed
+- **Migrate keeps a git install on git.** A plugin installed from git at a `#tag`, `#branch` or `#commit` was silently migrated from npm. It is now migrated at that ref, or Migrate refuses and says why.
+- **Unlink after a registry rebuild** no longer installs `<name>@latest` for a git-origin plugin, which could fail or bring in an unrelated npm package. The original spec is now also recorded in the plugin's repo; for a repo added by an earlier release Unlink refuses and says how to reinstall the original yourself.
+- **Migrate warns about hand edits a build may overwrite.** For a plugin that builds itself at Apply, an operation log warning and a notice name the edited files.
+- **Captured features include the agent's replies** from the dsh session.
+- **Saving an override** no longer leaves the previous "Verified" message in the dialog.
+
 ## 0.3.1 — 2026-12-23
 
 ### Security
