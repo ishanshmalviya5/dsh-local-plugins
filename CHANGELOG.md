@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0.4.0)
 
 ### Added
 - **Attention card.** Problems that need you (a restart needed, a conflicted, broken or disabled plugin) are listed in one card on any dsh page, with **Restart dsh web** when a restart is needed. **Dismiss** is remembered until a new problem appears. A newer release is still announced by a short toast.
+- **Local Plugins is listed as a local plugin** from the first start, with a repo made from the installed package and no changes of yours. It has no **Unlink**.
+- **Local Plugins applies its own changes.** Before a new version of it goes live it is started on an empty dsh home; one that could not manage your plugins is refused and the working one stays.
+- **Delete Local Plugins entirely.** Every other plugin goes back to stock, Local Plugins leaves dsh, and all repos move to the trash folder, which the confirmation shows. Nothing is erased.
 
 ## 0.3.1 — 2026-12-23
 

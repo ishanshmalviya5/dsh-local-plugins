@@ -715,14 +715,14 @@ function CleanupModal({ run, onClose }) {
     )
   );
 }
-function DeleteModal({ plugin, run, onClose }) {
+function DeleteModal({ plugin, trashDir, run, onClose }) {
   const [typed, setTyped] = (0, import_react2.useState)("");
   return (0, import_react2.createElement)(
     import_dsh_client_ui_primitives.Modal,
     {
       open: true,
       onClose,
-      title: `Delete local plugin ${plugin.name}?`,
+      title: plugin.self ? "Delete Local Plugins entirely?" : `Delete local plugin ${plugin.name}?`,
       closeLabel: "Close",
       footer: (0, import_react2.createElement)(
         "div",
@@ -737,8 +737,14 @@ function DeleteModal({ plugin, run, onClose }) {
     (0, import_react2.createElement)(
       "div",
       { style: { fontSize: 13, lineHeight: 1.6 } },
-      (0, import_react2.createElement)("p", { style: { marginTop: 0 } }, "This stops tracking the plugin. dsh is not affected (it already has the original back)."),
-      (0, import_react2.createElement)("p", null, "Your repo, with every commit and stash, is ", (0, import_react2.createElement)("strong", null, "moved to the trash folder"), " (not deleted) and can be moved back; deployment snapshots are removed because they can be rebuilt."),
+      plugin.self ? [
+        (0, import_react2.createElement)("p", { key: "what", style: { marginTop: 0 } }, "Every other plugin goes back to stock first. Then Local Plugins is removed from dsh."),
+        (0, import_react2.createElement)("p", { key: "where" }, "All your repos, with every commit and stash, are ", (0, import_react2.createElement)("strong", null, "moved to the trash folder"), " (not deleted):"),
+        (0, import_react2.createElement)("div", { key: "path", style: c.mono, "data-testid": "lp-delete-trash" }, trashDir)
+      ] : [
+        (0, import_react2.createElement)("p", { key: "what", style: { marginTop: 0 } }, "This stops tracking the plugin. dsh is not affected (it already has the original back)."),
+        (0, import_react2.createElement)("p", { key: "where" }, "Your repo, with every commit and stash, is ", (0, import_react2.createElement)("strong", null, "moved to the trash folder"), " (not deleted) and can be moved back; deployment snapshots are removed because they can be rebuilt.")
+      ],
       (0, import_react2.createElement)("p", null, `Type ${plugin.name} to confirm:`),
       (0, import_react2.createElement)("input", { style: { ...c.input, width: "100%" }, value: typed, placeholder: plugin.name, onChange: (e) => setTyped(e.target.value), "data-testid": "lp-delete-input" })
     )
@@ -854,10 +860,10 @@ function PluginCard({ p, run, busy: serverBusy, host, close, openModal, homePath
     (0, import_react2.createElement)(
       "div",
       { style: { ...c.row, marginTop: 10 } },
-      allows("apply") && fixedSinceCrash && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "apply" || !st ? "primary" : "outline", disabled: busy || Boolean(p.pending), onClick: () => p.kind === "core" && !p.applied ? openModal({ kind: "confirm", title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run("apply", { name: p.name }) }) : run("apply", { name: p.name }) }, p.applied ? "Apply latest commit" : "Apply"),
+      allows("apply") && fixedSinceCrash && !p.untouched && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "apply" || !st ? "primary" : "outline", disabled: busy || Boolean(p.pending), onClick: () => p.kind === "core" && !p.applied ? openModal({ kind: "confirm", title: `Replace the built-in ${p.name}?`, body: 'This changes a package inside your dsh installation: the original folder is moved to a backup and replaced by a link to your version. "Unlink" puts the original back, and if dsh crashes after this the original is restored automatically. Continue?', action: () => run("apply", { name: p.name }) }) : run("apply", { name: p.name }) }, p.applied ? "Apply latest commit" : "Apply"),
       p.update?.available && allows("update") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "update" ? "primary" : "outline", disabled: busy, onClick: () => run("update", { name: p.name }) }, "Update"),
-      p.applied && allows("restore") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => openModal({ kind: "confirm", title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === "core" ? "dsh goes back to the built-in package that shipped with it." : "dsh reinstalls the original version spec it had before (for example ^1.0.0)."} Your local repo stays tracked${p.pending ? ", and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back." : " \u2014 click Apply to switch back."}`, action: () => run("restore", { name: p.name }) }) }, "Unlink (restore original)"),
-      allows("delete") && !p.applied && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => openModal({ kind: "delete", plugin: p }), "data-testid": `lp-delete-${p.name}` }, "Delete\u2026"),
+      p.applied && !p.self && allows("restore") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => openModal({ kind: "confirm", title: `Unlink ${p.name} and restore the original?`, body: `${p.kind === "core" ? "dsh goes back to the built-in package that shipped with it." : "dsh reinstalls the original version spec it had before (for example ^1.0.0)."} Your local repo stays tracked${p.pending ? ", and so does the unfinished update with your conflict resolutions: finish or abort it, then click Apply to switch back." : " \u2014 click Apply to switch back."}`, action: () => run("restore", { name: p.name }) }) }, "Unlink (restore original)"),
+      allows("delete") && (p.self || !p.applied) && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => openModal({ kind: "delete", plugin: p }), "data-testid": `lp-delete-${p.name}` }, p.self ? "Delete Local Plugins\u2026" : "Delete\u2026"),
       allows("commit") && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "ghost", disabled: busy, onClick: () => openModal({ kind: "commit", plugin: p }) }, "Commit"),
       allows("rollback") && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: st?.primary === "rollback" ? "outline" : "ghost", disabled: busy, onClick: () => openModal({ kind: "rollback", plugin: p }) }, "Deploy exact commit\u2026"),
       allows("work") && !p.pending && !p.disabled && (0, import_react2.createElement)(import_dsh_client_ui_primitives.Button, {
@@ -1221,7 +1227,7 @@ function LocalPluginsSection({ store, host, close }) {
   }
   const homePath = s?.env?.home ?? "";
   if (!s) return (0, import_react2.createElement)("div", { style: c.muted }, error ? `Could not load: ${error}` : "Loading\u2026");
-  const modalEl = !modal ? null : modal.kind === "add" ? (0, import_react2.createElement)(AddModal, { onClose: () => setModal(null), run }) : modal.kind === "commit" ? (0, import_react2.createElement)(CommitModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "rollback" ? (0, import_react2.createElement)(RollbackModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "features" ? (0, import_react2.createElement)(FeaturesModal, { plugin: modal.plugin, host, close, onClose: () => setModal(null) }) : modal.kind === "deps" ? (0, import_react2.createElement)(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "delete" ? (0, import_react2.createElement)(DeleteModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "cleanup" ? (0, import_react2.createElement)(CleanupModal, { onClose: () => setModal(null), run }) : (0, import_react2.createElement)(ConfirmModal, { ...modal, onClose: () => setModal(null) });
+  const modalEl = !modal ? null : modal.kind === "add" ? (0, import_react2.createElement)(AddModal, { onClose: () => setModal(null), run }) : modal.kind === "commit" ? (0, import_react2.createElement)(CommitModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "rollback" ? (0, import_react2.createElement)(RollbackModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "features" ? (0, import_react2.createElement)(FeaturesModal, { plugin: modal.plugin, host, close, onClose: () => setModal(null) }) : modal.kind === "deps" ? (0, import_react2.createElement)(DepsModal, { plugin: modal.plugin, onClose: () => setModal(null), run }) : modal.kind === "delete" ? (0, import_react2.createElement)(DeleteModal, { plugin: modal.plugin, trashDir: s.env.trashDir, onClose: () => setModal(null), run }) : modal.kind === "cleanup" ? (0, import_react2.createElement)(CleanupModal, { onClose: () => setModal(null), run }) : (0, import_react2.createElement)(ConfirmModal, { ...modal, onClose: () => setModal(null) });
   return (0, import_react2.createElement)(
     "div",
     { "data-testid": "lp-section", style: { maxWidth: 720 } },
