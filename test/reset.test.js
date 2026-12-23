@@ -154,3 +154,15 @@ for (const [how, deps] of [['the profile has the release again', { 'lpm-npm': '^
     assert.equal(Boolean(spec('lpm-npm')), 'lpm-npm' in deps, 'nothing you removed is installed again');
   });
 }
+
+test('a plugin installed from a release tarball address returns to the stock npm release', async () => {
+  await w.mgr.startup(w.log);
+  const url = 'https://127.0.0.1:1/releases/lpm-npm-1.0.0.tgz';
+  writeFileSync(join(w.profileDir, 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'lpm-npm': url } }));
+  await w.mgr.migrate({ name: 'lpm-npm' }, w.log);
+  await applyEdit('lpm-npm');
+  makeTarball(w.fixtures, 'lpm-npm', '1.1.0', { 'index.js': 'export const line = "two";\n' });
+  await on('1.1.0').startup(w.log);
+  assert.match(spec('lpm-npm'), /1\.1\.0\.tgz$/);
+  assert.equal(reg().plugins['lpm-npm'].needsReset, undefined);
+});
