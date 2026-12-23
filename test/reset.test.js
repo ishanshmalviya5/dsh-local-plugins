@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { lstatSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { g, makeGitOrigin, makeTarball, makeWorld, writePkg } from './helpers.js';
 import { loadRegistry } from '../lib/registry.js';
 import { createEnv } from '../lib/env.js';
@@ -83,6 +84,18 @@ test('a plugin that cannot be returned to stock is named, and tried again at the
   await on('1.1.0').startup(w.log);
   assert.doesNotMatch(spec('lpm-npm'), /^link:/);
   assert.equal(reg().plugins['lpm-npm'].needsReset, undefined);
+});
+
+test('an upgrade leaves a Local Plugins that is linked but never applied where it is', async () => {
+  const SELF = 'dsh-local-plugins';
+  const selfDir = fileURLToPath(new URL('..', import.meta.url));
+  const start = (version) => createManager(createEnv({ dshHome: w.dshHome, profile: 'web', dsh: { ...w.env.dsh, version } }), { selfDir }).startup(w.log);
+  const pj = join(w.profileDir, 'package.json');
+  const link = `link:${w.env.stableLink(SELF)}`;
+  writeFileSync(pj, JSON.stringify({ name: 'p', dependencies: { [SELF]: link } }));
+  await start('1.0.0');
+  await start('1.1.0');
+  assert.equal(spec(SELF), link);
 });
 
 const CORE = '@deepseek-ai/dsh-fake-core';
