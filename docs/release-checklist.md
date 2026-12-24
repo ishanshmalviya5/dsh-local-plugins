@@ -2,6 +2,10 @@
 
 Status is what has actually been demonstrated, not what is intended. **Shown** = an automated test or measurement exists and passes. **Manual** = checked by hand in the isolated environment. **Not shown** = say so plainly.
 
+## Building the package
+
+Push the tag, then `npm run release:pack -- v<version> <out-dir>`. It builds from the pushed tag, checks the version, runs `npm run check` (including the secret and personal-data scan) and prints the checksum. Publish that file by hand, and only then say in the docs that the version is on npm.
+
 ## Correctness
 | Criterion | Status | Evidence |
 |---|---|---|
