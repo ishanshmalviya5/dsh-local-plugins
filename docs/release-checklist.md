@@ -69,7 +69,7 @@ Push the tag, then `npm run release:pack -- v<version> <out-dir>`. It builds fro
 3. *No operation silently destroys committed work or the original dsh installation.* — originals go to `.backup`, deleted repos to `.trash`, user work to stash + rescue branch before any revert, `local` is rewritten only by the opt-in Squash agent, and only after a backup branch exists and the code is verified unchanged, tamper-proof path checks.
 
 ## Where the release stands
-0.4.1 is released on GitHub and npm (2026-12-24). 0.3.1 and 0.4.0 are GitHub releases only.
+0.4.2 is tagged and released on GitHub (2026-12-24). 0.4.1 is also on npm; 0.3.1 and 0.4.0 are GitHub releases only.
 
 Still open:
 * An end-to-end run on a Linux machine, so the compatibility table can say more than "unit tests and package validation pass in CI".
