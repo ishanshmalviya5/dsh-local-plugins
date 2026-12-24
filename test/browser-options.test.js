@@ -2,7 +2,7 @@
 // No browser, no dsh, no network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { repeatCount, versionsToTest, MAX_REPEAT } from './browser/options.mjs';
+import { repeatCount, versionsToTest, workerCount, MAX_REPEAT, MAX_WORKERS } from './browser/options.mjs';
 
 test('repeat is 1 when DSH_BROWSER_REPEAT is unset or empty', () => {
   assert.equal(repeatCount(undefined), 1);
@@ -28,4 +28,24 @@ test('the suite runs on dsh 0.2.2-rc.5 and on the latest release', () => {
 
 test('DSH_VERSION narrows the run to one version', () => {
   assert.deepEqual(versionsToTest('0.3.0-rc.4', '0.3.0'), ['0.3.0-rc.4']);
+});
+
+test('DSH_BROWSER_WORKERS names the number of workers; 1 runs the files one after another', () => {
+  const laptop = { cpus: 10, memoryGb: 16 };
+  assert.equal(workerCount('1', laptop), 1);
+  assert.equal(workerCount('6', laptop), 6);
+  assert.equal(workerCount(String(MAX_WORKERS), laptop), MAX_WORKERS);
+});
+
+test('workers refuses zero, fractions, words and values above the maximum', () => {
+  for (const bad of ['0', '-1', '1.5', 'four', ' 2', `${MAX_WORKERS + 1}`]) {
+    assert.throws(() => workerCount(bad, { cpus: 10, memoryGb: 16 }), /DSH_BROWSER_WORKERS/, `accepted ${JSON.stringify(bad)}`);
+  }
+});
+
+test('unset, the number of workers follows what the machine can carry', () => {
+  assert.equal(workerCount(undefined, { cpus: 10, memoryGb: 16 }), 3);
+  assert.equal(workerCount('', { cpus: 32, memoryGb: 64 }), 4); // no more than four unasked
+  assert.equal(workerCount(undefined, { cpus: 12, memoryGb: 8 }), 2); // memory limits it
+  assert.equal(workerCount(undefined, { cpus: 2, memoryGb: 4 }), 1);
 });

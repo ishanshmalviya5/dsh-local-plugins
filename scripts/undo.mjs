@@ -33,6 +33,12 @@ if (bad) {
   process.exit(1);
 }
 
+// A coding agent must name the dsh home: falling back to ~/.dsh would change a real installation.
+if (process.env.CLAUDECODE && !flag('--home') && !process.env.DSH_HOME?.trim()) {
+  console.error('refusing: set DSH_HOME or pass --home <dir> (an agent may not default to ~/.dsh)');
+  process.exit(1);
+}
+
 const { assertSupportedPlatform } = await import(pathToFileURL(join(root, 'lib/platform.js')).href);
 try { assertSupportedPlatform(); } catch (err) { console.error(err.message); process.exit(1); }
 const { createEnv, detectDshInstall } = await import(pathToFileURL(join(root, 'lib/env.js')).href);

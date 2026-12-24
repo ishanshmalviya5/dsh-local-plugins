@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2 — 2026-12-24
+
+No change to what the plugin does in dsh.
+
+### Changed
+- **`scripts/undo.mjs` and `scripts/self-deploy.sh` no longer default to `~/.dsh` when a coding agent runs them** (`CLAUDECODE` is set): set `DSH_HOME`, or pass `--home` to `undo.mjs`. In your own terminal they behave as before.
+
+### Development
+- `npm test` runs with a temporary `HOME` and `DSH_HOME`.
+- `npm run release:pack` builds the package from a pushed tag.
+- The browser suite runs spec files in parallel on free ports.
+- `CODING_STANDARDS.md` lists what a review checks for automatic and destructive actions.
+
 ## 0.4.1 — 2026-12-24
 
 ### Fixed

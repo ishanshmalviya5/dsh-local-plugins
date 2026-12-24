@@ -13,6 +13,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first; it is the source of truth. The sh
 
 Commands: `npm run check` (lint + tests + package validation), `npm run build` (client bundle), `npm run test:e2e` (isolated live dsh), `npm run bench`.
 
+Reviewing a change? Apply [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
 ## Agent skills
 
 ### Issue tracker

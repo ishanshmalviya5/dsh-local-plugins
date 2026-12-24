@@ -7,6 +7,8 @@
 set -euo pipefail
 PROFILE="${1:?profile}"; REF="${2:-HEAD}"; DSH_BIN="${3:-dsh}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# A coding agent must name the dsh home: falling back to ~/.dsh would change a real installation.
+if [ -n "${CLAUDECODE:-}" ] && [ -z "${DSH_HOME:-}" ]; then echo "refusing: set DSH_HOME (an agent may not default to ~/.dsh)" >&2; exit 1; fi
 HOME_DIR="${DSH_HOME:-$HOME/.dsh}"
 DEPLOYED="$HOME_DIR/local-plugins/.deployed"
 SHA="$(git -C "$REPO" rev-parse --verify "$REF^{commit}")"
